@@ -6,6 +6,9 @@
 const F = window.F1D, S = F.state, LS = F.LS, esc = F.esc, $ = s => document.querySelector(s), DB = window.F1DB, MN = window.F1Menu;
 const KEY = 'career_season', CH = () => window.Champ;
 const CAL = () => F.TRACKS.filter(t => t.cat === 'current').map(t => t.id); /* the real 2026 calendar, in order */
+/* Official 2027 F1 calendar, announced by the FIA on 16 September 2026.
+   Portugal and Türkiye reuse existing classic track records; no duplicate venues. */
+const CAL27 = ['bh-2002','sa-2021','au-1953','jp-1962','cn-2004','us-2022','ca-1978','mc-1929','pt-2008','gb-1948','at-1969','be-1925','hu-1986','it-1922','es-2026','az-2016','tr-2005','sg-2008','us-2012','mx-1962','br-1940','us-2023','qa-2004','ae-2009'];
 /* Career seasons keep their own saved calendar. Between seasons, a small number of venues can rotate with classic circuits. */
 function calendarFor(k) { return Array.isArray(k.calendar) && k.calendar.length ? k.calendar.slice() : CAL(); }
 function rotateCalendar(k) {
@@ -365,7 +368,7 @@ function nextSeason(k) {
   useDB(k); let guard = 0; while (DB.LIST.filter(d => (d.cat === 'F2' || d.cat === 'F3') && !k.retired.includes(d.code) && !seatedCodes(k).includes(d.code)).length < 22 && guard++ < 30) regen(k);
   seatedCodes(k).forEach(code => { const ct = k.ct[code] || (k.ct[code] = { until: k.year, salary: (drv(code) || {}).salary || 1 }); if (ct.until < k.year) { ct.until = k.year + 1 + (Math.random() < 0.4 ? 1 : 0); ct.salary = (drv(code) || {}).salary || ct.salary; } ct.expiring = false; ct.rival = null; });
   if (k.mode === 'owner') { const sal = (k.seats[OWN_ID] || []).filter(x => x && x !== 'ME').reduce((a, x) => a + ((k.ct[x] || {}).salary || 0), 0), fee = eng(k).fee; k.owner.budget = Math.round((k.owner.budget - sal - fee) * 10) / 10; news.push(`${k.year} costs: engine ${money(fee)} + salaries ${money(sal)}. Budget now ${money(k.owner.budget)}.`); }
-  k.calendar = rotateCalendar(k);
+  k.calendar = (+k.year === 2027 ? CAL27.slice() : rotateCalendar(k));
   const changed = k.calendar.filter(id => !(k.lastCalendar || []).includes(id));
   const removed = (k.lastCalendar || []).filter(id => !k.calendar.includes(id));
   if (changed.length || removed.length) { const nm = id => (F.trackById(id) || {}).name || id; news.push(`Next season calendar update: ${removed.map(nm).join(', ') || 'No tracks removed'} out; ${changed.map(nm).join(', ') || 'no new tracks'} in.`); }
