@@ -4,7 +4,7 @@
 import * as THREE from './three.module.min.js?v=s31d7';
 import { makeDetailedCar, carEnv } from './car3d.js?v=s31d7';
 import { suitTexture, gloveTexture, sponsorOf, kit, TEAM_NAT } from './helmet3d.js?v=s31d7';
-import { makeTrophy, makeSprintTrophy, sprintNo } from './trophies.js?v=s31d7';
+import { makeTrophy, makeSprintTrophy, sprintNo } from './trophies.js?v=s31e6';
 
 let R = null, raf = 0, audio = null, nodes = [];
 const DUR = 20; // seconds, then it moves on by itself
