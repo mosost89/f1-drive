@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<meta name="robots" content="noindex">
+<title>🏁 Race me live on F1 Drive</title>
+<meta property="og:title" content="🏁 Race me live on F1 Drive">
+<meta property="og:description" content="Tap to join my live race room: up to 4 phones, one race, real 2026 cars and circuits.">
+<meta property="og:image" content="https://f1-drive.sites.tab.bot/icons/icon-512.png">
+<style>
+html,body{margin:0;height:100%;background:#0b0b10;color:#fff;font:700 18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;align-items:center;justify-content:center;text-align:center}
+.lg{font:900 italic 34px/1 system-ui,sans-serif;letter-spacing:1px}.lg b{color:#e10600}
+#c{color:#aab;font-size:15px;margin-top:6px}a{color:#fff;font-size:14px;opacity:.75}
+</style>
+</head>
+<body>
+<div><div class="lg"><b>F1</b> DRIVE</div><p id="m">Joining the live race…</p><div id="c"></div><p><a id="lnk" href="./">Tap here if nothing happens</a></p></div>
+<script>
+/* s25f: invite links land here (https://…/join.html?room=CODE). The game's service worker never answers this page, so it always comes fresh from the network.
+   It saves the room code, deletes the game's old offline copies (caches named f1d-*; the liveries f1l-liveries-v1 and anthems f1a-anthems-v1 caches stay),
+   drops the old service worker so nothing old can answer the next page, then opens the newest game straight into the room. Saves (localStorage f1d_*) are untouched.
+   The game page registers a fresh service worker on load. */
+(function () {
+  var code = '', KEY = 'f1PendingRoom';
+  try { code = new URLSearchParams(location.search).get('room') || ''; } catch (e) {}
+  if (!code) { var m = (location.hash || '').match(/room=([A-Za-z0-9]{4,8})/); if (m) code = m[1]; }
+  code = String(code).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (code.length < 4 || code.length > 8) code = '';
+  var target = './?join=' + Date.now() + (code ? '#room=' + code : '');
+  document.getElementById('lnk').href = target;
+  if (code) {
+    document.getElementById('c').textContent = 'Room ' + code;
+    var rec = JSON.stringify({ c: code, t: Date.now() });
+    try { sessionStorage.setItem(KEY, rec); } catch (e) {}
+    try { localStorage.setItem(KEY, rec); } catch (e) {}
+  }
+  var gone = false;
+  function go() { if (gone) return; gone = true; location.replace(target); }
+  var jobs = [];
+  try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('f1d-') === 0; }).map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+  try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+  Promise.all(jobs).then(go, go);
+  setTimeout(go, 3000);
+})();
+</script>
+</body>
+</html>

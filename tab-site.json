@@ -1,0 +1,19 @@
+{
+ "kind": "worker",
+ "entry": "_worker.js",
+ "bindings": [
+  {
+   "type": "kv",
+   "name": "DATA"
+  }
+ ],
+ "worker": {
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": [
+   "nodejs_compat"
+  ],
+  "html_handling": "auto-trailing-slash",
+  "not_found_handling": "404-page",
+  "assets_binding": "ASSETS"
+ }
+}
