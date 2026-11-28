@@ -1848,10 +1848,10 @@ function aiInput2(c, T, G, skill) {
           const sameLane = Math.abs(pL - myL) < GAP - 0.3;
           if (sameLane) cap = Math.min(cap, pv + Math.max(0, along - 11) * 0.75 * Math.min(1.1, ag));
           const quicker = v > pv + 1.5 / ag || (pv < c.prof[P.idx] * 0.85);
-          if (quicker && along < 24 && HALF_W > 3.0) {
+          if (quicker && along < 36 && HALF_W > 3.0) { /* s31e1: Pro AI commits to a clear passing lane earlier instead of waiting until it is already on the player's gearbox */
             if (!c.passSide || (G.time || 0) > (c.passT || 0)) {
               const roomP = limA - pL, roomM = pL + limA; // space on the + side / - side of him
-              const sd = roomP >= roomM ? 1 : -1; if ((sd > 0 ? roomP : roomM) >= GAP) { if (c.passSide !== sd) c.passN = (c.passN || 0) + 1; c.passSide = sd; c.passT = (G.time || 0) + 2.5; } else c.passSide = 0;
+              const sd = roomP >= roomM ? 1 : -1; if ((sd > 0 ? roomP : roomM) >= GAP) { if (c.passSide !== sd) c.passN = (c.passN || 0) + 1; c.passSide = sd; c.passT = (G.time || 0) + 3.0; /* s31e1: hold a safe, visible pass intention long enough to complete the move smoothly */ } else c.passSide = 0;
             }
             if (c.passSide) { absT = clamp(pL + c.passSide * (GAP + 0.2), -limA, limA); engaged = true; }
           } else c.passSide = 0;
