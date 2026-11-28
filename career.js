@@ -354,6 +354,30 @@ function nextSeason(k) {
 const body = () => $('#caBody');
 function head(k, title, sub) { return `<div class="cahead"><button class="back" id="caHome" type="button">‹</button><h2>${title}</h2><span class="sub">${sub || ''}</span></div>`; }
 function bindHome() { const b = $('#caHome'); if (b) b.onclick = () => F.show('home'); }
+/* s31e3: read-only career overview using existing save fields; no save migration required. */
+function drawOverview(k, c) {
+  const own = k.mode === 'owner', hist = Array.isArray(k.hist) ? k.hist : [];
+  const races = c.results || [], mk = myKey(c), meRows = races.map(r => (r.res || []).find(x => x.key === mk)).filter(Boolean);
+  const wins = hist.reduce((n, h) => n + (+h.wins || 0), 0) + meRows.filter(x => x.pos === 1).length;
+  const podiums = hist.reduce((n, h) => n + (+h.pod || 0), 0) + meRows.filter(x => x.pos && x.pos <= 3).length;
+  const points = hist.reduce((n, h) => n + (+h.pts || 0), 0) + (c.pts[mk] || 0);
+  const currentTeam = own ? (k.extra && k.extra.name || 'My Team') : teamName(k, k.team);
+  const next = (c.races || []).slice(c.i, c.i + 5);
+  const seasonRows = hist.slice().reverse().map(h => `<div class="row"><span>${h.year} · ${esc(h.teamName || teamName(k, h.team))}</span><b>${own ? 'P' + (h.tpos || '–') + ' · ' + (h.tpts || 0) + ' pts' : 'P' + (h.pos || '–') + ' · ' + (h.pts || 0) + ' pts'}</b></div>`).join('');
+  const contract = !own && k.ct && k.ct.ME ? k.ct.ME : null;
+  body().innerHTML = `<div class="ca">${head(k, 'CAREER OVERVIEW', currentTeam + ' · ' + k.year)}
+    <div class="cagrid">
+      <div class="capanel" style="--a:#ffd200"><h4>${own ? 'TEAM RECORD' : 'DRIVER RECORD'}</h4>
+        <div class="row"><span>Seasons completed</span><b>${hist.length}</b></div>
+        <div class="row"><span>Current season</span><b>${k.year} · Round ${c.i + 1}/${c.races.length}</b></div>
+        ${own ? `<div class="row"><span>Team reputation</span><b>${Math.round(k.rep)}/100</b></div><div class="row"><span>Current budget</span><b>${money1(k.owner && k.owner.budget || 0)}</b></div><div class="row"><span>Total race earnings</span><b>${money1(k.owner && k.owner.earned || 0)}</b></div><div class="row"><span>R&amp;D levels</span><b>${Object.values(k.owner && k.owner.rd || {}).reduce((a,b)=>a+(+b||0),0)}/30</b></div>` : `<div class="row"><span>Career wins</span><b>${wins}</b></div><div class="row"><span>Career podiums</span><b>${podiums}</b></div><div class="row"><span>Career points</span><b>${points}</b></div><div class="row"><span>Driver rating</span><b>${k.me && k.me.ovr ? k.me.ovr.toFixed(1) : '–'} OVR</b></div><div class="row"><span>Reputation</span><b>${Math.round(k.rep)}/100</b></div><div class="row"><span>Contract</span><b>${contract && contract.until ? 'Through ' + contract.until : 'Active seat'}</b></div>`}
+      </div>
+      <div class="capanel" style="--a:#27F4D2"><h4>UPCOMING CALENDAR</h4>${next.map((id, i) => { const t = F.trackById(id); return `<div class="row"><span>R${c.i + i + 1} · ${esc(t ? (t.country || t.name) : id)}</span><b>${i === 0 ? 'NEXT' : 'UPCOMING'}</b></div>`; }).join('') || '<div class="row">Season complete</div>'}</div>
+      <div class="capanel" style="--a:#e10600"><h4>SEASON HISTORY</h4>${seasonRows || '<div class="canews">Your completed seasons will appear here.</div>'}</div>
+    </div>
+    <div class="cabtns"><button class="btn big primary" id="caBackOverview">‹ BACK TO CAREER</button></div></div>`;
+  bindHome(); const b = $('#caBackOverview'); if (b) b.onclick = () => draw();
+}
 function draw() {
   const k = load(); if (!k) return; const c = season(); if (!c) return;
   if (c.over) return drawSeasonEnd(k, c);
@@ -374,7 +398,7 @@ ${numRow(k)}
       <div class="row"><span>Car ${tierRank(k, s.team)}/11 on pace · AI</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div></div>
     <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
   </div>
-  <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
+  <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button><button class="btn big" id="caOverview">CAREER OVERVIEW</button></div></div>`;
   bindHome(); bindCommon(k, c);
 }
 /* s25e: Seats (team owner): step out of the car and hire two drivers, run the team as the boss (no car of his on track: the weekends are simmed), or put himself back
@@ -400,6 +424,7 @@ function bindCommon(k, c) {
   on('#caSimAll', () => { const kk = load(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } if (!confirm('Simulate every remaining round of this season?')) return; simAll(99); draw(); });
   on('#caStand', () => { C.enter(); const cc = season(); const sp = (cc.sprintRes || []).some(s => s && s.round === cc.i + 1) && !cc.over; /* s30j: this weekend's sprint is done: the table after the sprint */ if (!cc.results.length && !sp) { alert('No races yet this season.'); return; } CH().showStandings({ after: false, sprint: sp }); const n = $('#stNext'); if (n) { n.textContent = 'BACK ›'; n.onclick = () => { $('#standOv').classList.remove('on'); draw(); }; } });
   on('#caGrid', () => drawGrid(load()));
+  on('#caOverview', () => drawOverview(load(), season()));
   on('#caOffers', () => drawOffers(load()));
 }
 function drawGrid(k) {
@@ -472,7 +497,7 @@ function drawOwner(k, c) {
      ${!c.me ? `<div class="row"><span>${o.boss ? '👔 <b>Team boss only</b>: no car of yours on track, sim each weekend' : 'You drive a hired driver\'s car in races'}</span><button class="btn small xs${o.boss ? ' primary' : ''}" id="caBoss">${o.boss ? 'BOSS ONLY ✓' : 'BOSS ONLY'}</button></div>` : ''}
      <div class="canews" style="margin-top:4px">${newsView(k, 3).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
   </div>
-  <div class="cabtns">${!c.me && o.boss ? '' : `<button class="btn big primary" id="caPlay">▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}</button>`}<button class="btn big${!c.me && o.boss ? ' primary' : ''}" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
+  <div class="cabtns">${!c.me && o.boss ? '' : `<button class="btn big primary" id="caPlay">▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}</button>`}<button class="btn big${!c.me && o.boss ? ' primary' : ''}" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button><button class="btn big" id="caOverview">CAREER OVERVIEW</button></div></div>`;
   bindHome(); bindCommon(k, c); bindSeats();
   body().querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const kk = load(), l = b.dataset.up, cost = upCost(kk.owner.rd[l] || 0); if (cost > kk.owner.budget) { alert('Not enough budget for that upgrade.'); return; }
     kk.owner.budget = Math.round((kk.owner.budget - cost) * 10) / 10; kk.owner.rd[l] = (kk.owner.rd[l] || 0) + 1; kk.news.unshift(`🔧 ${l === 'rel' ? 'Reliability' : l === 'aero' ? 'Aero' : 'Power'} upgrade ${kk.owner.rd[l]} done (${money(cost)}).`); save(kk); C.enter(kk); draw(); });
