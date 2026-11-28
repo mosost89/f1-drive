@@ -6,6 +6,21 @@
 const F = window.F1D, S = F.state, LS = F.LS, esc = F.esc, $ = s => document.querySelector(s), DB = window.F1DB, MN = window.F1Menu;
 const KEY = 'career_season', CH = () => window.Champ;
 const CAL = () => F.TRACKS.filter(t => t.cat === 'current').map(t => t.id); /* the real 2026 calendar, in order */
+/* Career seasons keep their own saved calendar. Between seasons, a small number of venues can rotate with classic circuits. */
+function calendarFor(k) { return Array.isArray(k.calendar) && k.calendar.length ? k.calendar.slice() : CAL(); }
+function rotateCalendar(k) {
+  const base = (Array.isArray(k.lastCalendar) && k.lastCalendar.length ? k.lastCalendar : CAL()).slice();
+  const pool = F.TRACKS.filter(t => t.cat === 'classic' && !base.includes(t.id));
+  if (!pool.length) return base;
+  let seed = ((+k.year || 2026) * 2654435761) >>> 0;
+  const rndSeason = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  if (rndSeason() < 0.35) return base;
+  const swaps = Math.min(base.length, 1 + Math.floor(rndSeason() * 3));
+  const positions = base.map((_, i) => i).sort(() => rndSeason() - 0.5).slice(0, swaps).sort((a,b) => a-b);
+  const choices = pool.slice().sort(() => rndSeason() - 0.5);
+  positions.forEach((pos, i) => { if (choices[i]) base[pos] = choices[i].id; });
+  return base;
+}
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const ENGINES = [
   { id: 'mercedes', name: 'Mercedes', gap: -0.003, fee: 4.5, trait: { power: -0.0008 }, note: 'strongest 2026 power unit' },
@@ -94,7 +109,7 @@ function newCareer(mode, me, team, settings) {
 }
 function newSeasonObj(k) {
   const s = mySeat(k), drive = s ? s : { team: k.team, di: k.seat || 0 }, st = k.settings;
-  const c = { races: CAL(), i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
+  const c = { races: calendarFor(k), i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
     me: s ? { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' } : null, pts: {}, tpts: {}, results: [], over: false, s16: 1, career: 1, year: k.year, gridCfg: gridCfg(k), t0: Date.now() /* s28f: when the season started (its poles for the trophy room) */ };
   saveSeason(c); k.proc = 0; k.h2h = { r: [0, 0], q: [0, 0] }; k.midDone = false; k.endDone = false; save(k); return c;
 }
@@ -296,6 +311,10 @@ function rankD(c) { return CH().rankD(c, c.pts, c.results.length); }
 function rankT(k, c) { return teamIds(k).map(t => ({ t, p: c.tpts[t] || 0 })).sort((a, b) => b.p - a.p); }
 function seasonEnd(k, c) {
   k.endDone = true; const mk = myKey(c), D = rankD(c), T = rankT(k, c);
+  /* Save last year's calendar and assign next year's garage order from the final constructors' standings. */
+  k.lastCalendar = (c.races || CAL()).slice();
+  k.garageOrder = T.map(x => x.t);
+  k.garagePositions = {}; k.garageOrder.forEach((team, i) => { k.garagePositions[team] = i + 1; });
   const myPos = D.findIndex(r => r.k === mk) + 1, tPos = T.findIndex(r => r.t === k.team) + 1;
   const h = { year: k.year, team: k.team, teamName: teamName(k, k.team), pos: myPos || null, pts: c.pts[mk] || 0, tpos: tPos, tpts: c.tpts[k.team] || 0, wins: c.results.filter(r => r.res[0] && r.res[0].key === mk).length, champ: D[0] ? D[0].n.name : '', cteam: T[0] ? teamName(k, T[0].t) : '' };
   /* s28f: the trophy room shows podiums, poles and the car number per season */
@@ -346,6 +365,11 @@ function nextSeason(k) {
   useDB(k); let guard = 0; while (DB.LIST.filter(d => (d.cat === 'F2' || d.cat === 'F3') && !k.retired.includes(d.code) && !seatedCodes(k).includes(d.code)).length < 22 && guard++ < 30) regen(k);
   seatedCodes(k).forEach(code => { const ct = k.ct[code] || (k.ct[code] = { until: k.year, salary: (drv(code) || {}).salary || 1 }); if (ct.until < k.year) { ct.until = k.year + 1 + (Math.random() < 0.4 ? 1 : 0); ct.salary = (drv(code) || {}).salary || ct.salary; } ct.expiring = false; ct.rival = null; });
   if (k.mode === 'owner') { const sal = (k.seats[OWN_ID] || []).filter(x => x && x !== 'ME').reduce((a, x) => a + ((k.ct[x] || {}).salary || 0), 0), fee = eng(k).fee; k.owner.budget = Math.round((k.owner.budget - sal - fee) * 10) / 10; news.push(`${k.year} costs: engine ${money(fee)} + salaries ${money(sal)}. Budget now ${money(k.owner.budget)}.`); }
+  k.calendar = rotateCalendar(k);
+  const changed = k.calendar.filter(id => !(k.lastCalendar || []).includes(id));
+  const removed = (k.lastCalendar || []).filter(id => !k.calendar.includes(id));
+  if (changed.length || removed.length) { const nm = id => (F.trackById(id) || {}).name || id; news.push(`Next season calendar update: ${removed.map(nm).join(', ') || 'No tracks removed'} out; ${changed.map(nm).join(', ') || 'no new tracks'} in.`); }
+  news.push(`Next season garage order is set by this year's Constructors' Championship: ${k.garageOrder.map((id, i) => `${i + 1}. ${teamName(k, id)}`).join(' · ')}.`);
   k.news = news.reverse().concat(k.news).slice(0, 40); k.endDone = false; save(k);
   newSeasonObj(k); C.enter(load());
 }
