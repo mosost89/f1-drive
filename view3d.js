@@ -1794,10 +1794,10 @@ V.render = function (G, mode, ground) {
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32k: overhead driver camera. Put the lens directly over the driver's helmet, high enough to see the cockpit and front half of the car; aim down and forward rather than along the nose at wing level. */
-    camera.position.set(P.x + fx * 0.27, 3.2, P.y + fy * 0.27);
-    camera.fov = 70 + spd * 0.025;
-    tmpV.set(P.x + fx * 4.8, 0.35, P.y + fy * 4.8); camera.lookAt(tmpV);
+    /* s32l: true F1 T-cam / roll-hoop view — mounted just behind the driver, above the rear of the halo, looking forward over the helmet and halo. */
+    camera.position.set(P.x - fx * 0.82, 2.05, P.y - fy * 0.82);
+    camera.fov = 62 + spd * 0.025;
+    tmpV.set(P.x + fx * 28, 1.18, P.y + fy * 28); camera.lookAt(tmpV);
     if (pm) { pm.userData.helmet.visible = false; if (pm.userData.sw3) pm.userData.sw3.visible = false; }
     cockpitBits.visible = false; camera.near = 0.12;
   } else if (mode === 'cockpit') {
