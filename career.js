@@ -116,6 +116,7 @@ const C = window.Career = {
   newMenu() { const k = load(); F.show('career'); body().innerHTML = `<div class="ca">${head(null, 'NEW CAREER', '')}<p style="color:#ccc;font-size:13px">A new career replaces the one you have (${esc(k && k.me ? k.me.name : k && k.extra ? k.extra.name : '')}, ${k ? k.year : ''}).</p>
     <div class="cabtns" style="margin-top:8px"><button class="btn big primary" id="caNR">ROOKIE (CADILLAC)</button><button class="btn big" id="caNO">TEAM OWNER (12TH TEAM)</button><button class="btn big" id="caKeep">KEEP MY CAREER</button></div></div>`;
     bindHome(); $('#caNR').onclick = () => this.create('rookie'); $('#caNO').onclick = () => this.create('owner'); $('#caKeep').onclick = () => this.hub(); },
+  applyGridPenalties: applyCareerGridPenalties,
   expOf: team => { const k = load(); return k ? expPos(k, team) : null; }, /* s30j: the driver rating (archive.js) reads what a career car is expected to get */
   sprints: () => { const k = load(); return k ? (k.hist || []).filter(h => Array.isArray(h.spr)).map(h => ({ year: h.year, t0: h.t0 || null, team: h.team, spr: h.spr })) : []; }, /* s30j: finished seasons' sprints */
   /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); }, _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
@@ -135,6 +136,58 @@ function catchUp(k) { const c = season(); if (!k || !c || !Array.isArray(c.resul
   if (ch) save(k); return ch; }
 function sEarn(k, v) { const o = k.owner; if (o.sy !== k.year) { o.sy = k.year; o.sEarn = 0; o.sRaces = 0; } o.sEarn = Math.round(((o.sEarn || 0) + v) * 10) / 10; }
 /* s32a: season-long form and paddock rivalries. Results feed the next simulated weekend; form rises after beating the car's expected result and fades back toward neutral. */
+/* s32b: each career round gets a saved paddock technical bulletin. Parts upgrades
+   permanently improve a team's simulated pace; a replacement component carries a grid drop. */
+function roundTech(k, c) {
+  k.tech = k.tech || {}; k.techEvents = k.techEvents || {};
+  const key = String(k.year) + ':' + String(c.i + 1);
+  if (k.techEvents[key]) return k.techEvents[key];
+  const ids = teamIds(k).filter(id => id !== OWN_ID);
+  const shuffled = ids.slice().sort(() => Math.random() - 0.5);
+  const count = 1 + (Math.random() < 0.42 ? 1 : 0) + (Math.random() < 0.12 ? 1 : 0);
+  const events = [];
+  shuffled.slice(0, count).forEach((team, n) => {
+    const seats = k.seats[team] || [];
+    const drivers = seats.filter(Boolean);
+    if (!drivers.length) return;
+    const code = drivers[Math.floor(Math.random() * drivers.length)];
+    const part = ['new floor','front wing','rear wing','power-unit component','suspension package'][Math.floor(Math.random() * 5)];
+    const pace = 0.00025 + Math.random() * 0.00065;
+    const penalty = part === 'power-unit component' ? (Math.random() < 0.22 ? 10 : 5) : (Math.random() < 0.12 ? 5 : 0);
+    k.tech[team] = Math.min(0.004, (k.tech[team] || 0) + pace);
+    events.push({ team, code, part, pace, penalty });
+  });
+  /* a lower-ranked team occasionally nails a special upgrade and jumps forward */
+  if (Math.random() < 0.16) {
+    const weak = ids.slice().sort((a,b) => tierRank(k,b)-tierRank(k,a))[0];
+    if (weak && !events.some(e => e.team === weak)) {
+      const seats = (k.seats[weak] || []).filter(Boolean), code = seats[Math.floor(Math.random() * seats.length)];
+      if (code) { const pace = 0.0014 + Math.random() * 0.0014; k.tech[weak] = Math.min(0.004, (k.tech[weak] || 0) + pace); events.push({ team: weak, code, part: 'breakthrough upgrade', pace, penalty: 0, surprise: true }); }
+    }
+  }
+  k.techEvents[key] = events;
+  return events;
+}
+function applyCareerGridPenalties(grid, ctx) {
+  const k = load(), c = season();
+  if (!k || !c || k.mode !== 'rookie' || !ctx || !ctx.career || ctx.round !== c.i + 1) return grid;
+  const events = roundTech(k, c), penalties = events.filter(e => e.penalty > 0);
+  if (!penalties.length) { save(k); return grid; }
+  let out = grid.slice();
+  penalties.forEach(e => {
+    const at = out.findIndex(g => {
+      if (g.player) return c.me && e.code === 'ME';
+      const t = F.teamById(g.team); return t && t.codes[g.di] === e.code;
+    });
+    if (at < 0) return;
+    const item = out.splice(at, 1)[0], to = Math.min(out.length, at + e.penalty);
+    out.splice(to, 0, item);
+    e.applied = true;
+  });
+  c.wk = Object.assign(c.wk || { i: c.i }, { penalties: penalties.filter(e => e.applied).map(e => ({ code:e.code, team:e.team, penalty:e.penalty, part:e.part })) });
+  save(k); saveSeason(c);
+  return out;
+}
 function updateForm(k, res) {
   k.form = k.form || {};
   res.forEach(x => {
@@ -292,8 +345,9 @@ function simOrder(k, entries, def, quali, sprint) {
   return entries.map(e => { const d = drv(e.code) || {}, cons = (e.me ? (k.me || {}).ovr : d.consistency) || 75;
     const sig = (quali ? 0.0026 : 0.0036) * (1.3 - cons / 200), g = F.paceGap(e.me ? '__ME' : e.code, e.team, def, quali);
     const rel = F.RELIAB[e.team] || 1.6, pDnf = quali ? 0 : (0.035 * rel / 1.57 + 0.018) * (sprint ? 0.4 : 1);
-    const form = k.form && k.form[e.code] || 0;
-    return Object.assign({}, e, { sc: g - form + gauss() * sig + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); })
+    const form = k.form && k.form[e.code] || 0, tech = k.tech && k.tech[e.team] || 0;
+    const weekendSwing = k.weekendSwing && k.weekendSwing[e.code] || 0;
+    return Object.assign({}, e, { sc: g - tech - form - weekendSwing + gauss() * sig * 1.25 + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); })
     .sort((a, b) => (a.dnf - b.dnf) || a.sc - b.sc);
 }
 function simRound(k, c) {
@@ -302,6 +356,7 @@ function simRound(k, c) {
   const L = F.allDrivers(), s = { team: c.team, di: c.driver };
   const entries = L.map(d => { const t = F.teamById(d.team), mine = d.team === s.team && d.di === s.di && !!c.me; return { code: mine ? 'ME' : d.code, me: mine, key: mine ? 'ME' : d.code, name: mine ? c.me.name : t.drivers[d.di], team: d.team }; });
   const wk = c.wk && c.wk.i === c.i ? c.wk : null;
+  const techEvents = roundTech(k, c); k.weekendSwing = {}; entries.forEach(e => { k.weekendSwing[e.code] = (Math.random() - 0.5) * 0.0042; });
   if (window.Weekend && window.Weekend.isSprint(def, c) && !(wk && wk.sprintDone)) { /* sprint weekend: sprint quali + sprint */
     const sg = simOrder(k, entries, def, true).map((e, i) => Object.assign({}, e, { grid: i + 1 })), sr = simOrder(k, sg, def, false, true), P = F.SPRINT_PTS || [8, 7, 6, 5, 4, 3, 2, 1];
     const out = sr.map((e, i) => ({ key: e.key, name: e.name, team: e.team, pos: e.dnf ? null : i + 1, pts: !e.dnf && i < 8 ? P[i] : 0, dnf: e.dnf, grid: e.grid || null, sim: 1 })); /* s30j: + the sprint grid */
@@ -309,13 +364,15 @@ function simRound(k, c) {
     c.sprintRes = c.sprintRes || []; c.sprintRes.push({ track: def.id, round: c.i + 1, res: out, sprint: true, sim: 1, ts: Date.now() }); }
   let grid; if (wk && wk.grid) { const order = wk.grid.map(g => g.player ? (c.me ? 'ME' : F.teamById(c.team).codes[c.driver]) : F.teamById(g.team).codes[g.di]); grid = entries.slice().sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)); }
   else grid = simOrder(k, entries, def, true);
+  const gridPenalties = techEvents.filter(e => e.penalty > 0);
+  gridPenalties.forEach(p => { const at = grid.findIndex(e => e.code === p.code); if (at >= 0) { const item = grid.splice(at,1)[0]; grid.splice(Math.min(grid.length,at+p.penalty),0,item); p.applied = true; } });
   grid = grid.map((e, i) => Object.assign({}, e, { grid: i + 1 }));
   const fin = simOrder(k, grid, def, false), fl = fin.filter(e => !e.dnf).slice(0, 10).map(e => [e, e.sc + gauss() * 0.002]).sort((a, b) => a[1] - b[1])[0];
   const res = fin.map((e, i) => ({ key: e.key, name: e.name, team: e.team, pos: e.dnf ? null : i + 1, pts: !e.dnf && i < 10 ? PTS[i] + (fl && fl[0].key === e.key ? 1 : 0) : 0, dnf: e.dnf, grid: e.grid, sim: 1 }));
   c.prev = { pts: Object.assign({}, c.pts), tpts: Object.assign({}, c.tpts), results: c.results.length };
   res.forEach(r => { c.pts[r.key] = (c.pts[r.key] || 0) + r.pts; c.tpts[r.team] = (c.tpts[r.team] || 0) + r.pts; });
   c.names = c.names || {}; res.forEach(r => { c.names[r.key] = { name: r.name, team: r.team }; });
-  c.results.push({ track: c.races[c.i], res, sim: 1 }); c.doneRound = c.i; c.i++; if (c.i >= c.races.length) c.over = true; delete c.wk; saveSeason(c);
+  c.results.push({ track: c.races[c.i], res, sim: 1, tech: techEvents.map(e => ({ team:e.team, part:e.part, code:e.code, penalty:e.penalty, surprise:!!e.surprise })) }); c.doneRound = c.i; c.i++; if (c.i >= c.races.length) c.over = true; delete c.wk; saveSeason(c);
 }
 function simAll(n) { const k = C.enter(); let c = season(); if (!k || !c) return; let m = 0; while (!c.over && m < (n || 99)) { simRound(k, c); process(k, c); c = season(); m++; } save(k); return { rounds: m, over: c.over }; }
 
