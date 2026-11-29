@@ -272,7 +272,7 @@ const CUP30_DEF = { 'il-2026': { body: 'silver', trim: 'silver', band: 'cobalt',
   'us-1984': { body: 'gold', trim: 'silver', shape: 'vase' },
   'es-1946': { body: 'gold', trim: 'gold', lid: 'gold', base: 'wood' },
   'th-2028': { body: 'gold', trim: 'gold', band: 'red', shape: 'vase' },
-  'sa-2028': { body: 'chrome', trim: 'silver', band: 'green', shape: 'vase' }, /* Qiddiya Speed Park concept trophy */,
+  'sa-2028': { body: 'chrome', trim: 'silver', band: 'green', shape: 'vase' }, /* Qiddiya Speed Park concept trophy */
   'rw-2030': { body: 'chrome', trim: 'gold', band: 'green', shape: 'vase' }, /* s31g: Bugesera concept trophy */
   /* s30i batch 2 */ 'es-2008': { body: 'chrome', trim: 'silver', band: 'red', shape: 'vase' },
   'fr-1965': { body: 'silver', trim: 'gold', band: 'cobalt' },
