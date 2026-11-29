@@ -192,8 +192,12 @@ function buildItems() {
 let RS = null;
 const models = new Map(), shots = new Map(), Q = [];
 function studio() {
+  if (RS === false) return null;
   if (RS) return RS;
-  const cv = $('#trCanvas'), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const cv = $('#trCanvas');
+  let r;
+  try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
+  catch (e) { console.warn('trophy room: WebGL unavailable; showing the hall without 3D previews', e); RS = false; return null; }
   r.outputColorSpace = THREE.SRGBColorSpace; r.setClearColor(0x000000, 0);
   const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22, 1, 0.01, 50);
   sc.add(new THREE.HemisphereLight('#efe8dc', '#140e08', 0.5));
@@ -213,7 +217,7 @@ function frameCam(cam, g, asp, fit, el, lift) { const b = g.userData.box, sz = b
   const ty = lift == null ? ct.y : b.min.y + fh / 2 - fh * lift; cam.aspect = asp; cam.updateProjectionMatrix();
   cam.position.set(ct.x, ty + Math.sin(el) * dist, ct.z + Math.cos(el) * dist); cam.lookAt(ct.x, ty, ct.z); return sz; }
 function shotKey(d, pw, ph) { return (d.spr ? 'spr|' + d.spr + '|' + (d.gp || '') + '|' + (d.n || 1) + '|' + (d.nat || '') : d.id + '|' + d.k + '|' + trophySig(d.id)) + '@' + pw + 'x' + ph; }
-function shoot(job) { const S = studio(), g = modelOf(job.d), { r, sc, cam } = S;
+function shoot(job) { const S = studio(); if (!S) return Promise.resolve(''); const g = modelOf(job.d), { r, sc, cam } = S;
   r.setPixelRatio(1); r.setSize(job.pw, job.ph, false); cam.fov = 22;
   g.rotation.set(0, job.d.spr ? -0.18 : -0.42, 0); g.updateMatrixWorld(true); g.userData.box.setFromObject(g);
   frameCam(cam, g, job.pw / job.ph, job.d.spr ? 0.96 : 1.06, job.d.spr ? 0.06 : 0.13, 0.04); S.top.position.set(g.userData.box.max.x * 0.3, g.userData.box.max.y + 0.5, 0.8);
@@ -268,7 +272,7 @@ function build(u) {
 /* ---------- the close-up: the live model under a spotlight + its details ---------- */
 let CU = null;
 function cuOpen(i) {
-  if (!H || !H.items[i]) return; const it = H.items[i], S = studio(), box = $('#trCu'); if (!box) return;
+  if (!H || !H.items[i]) return; const it = H.items[i], S = studio(), box = $('#trCu'); if (!S || !box) return;
   if (!CU) CU = { on: false, i: -1, spin: 0, v: 0, drag: false, raf: 0, g: null, last: 0 };
   if (CU.g) S.sc.remove(CU.g);
   CU.on = true; CU.i = i; CU.g = modelOf(it.md); CU.spin = it.type === 'spr' ? -0.25 : -0.42; CU.v = 0; CU.idle = 0;
