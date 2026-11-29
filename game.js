@@ -1748,7 +1748,7 @@ function proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi) {
   for (const o of G.cars) { if (o === c || o.dnf || o.pitS || o.cleared || o.finished || odd(o)) continue;
     const al = (o.x - c.x) * tx0 + (o.y - c.y) * ty0; if (al < 7.5 || al > Math.max(16, v * 0.9)) continue;
     const oL = (o.x - T.X[c.idx]) * nx + (o.y - T.Y[c.idx]) * ny; if (Math.abs(oL - myL) > 2.8) continue;
-    const ov = Math.max(0, o.speed || 0), quick = proEff(c) < proEff(o) - 0.04 || (c.towK || 1) > 1.005 && v > ov + 0.3 || v > ov + 1.2;
+    const ov = Math.max(0, o.speed || 0), quick = proEff(c) < proEff(o) - 0.025 || (c.towK || 1) > 1.005 && v > ov + 0.3 || v > ov + 0.8; /* s32v: sooner */
     if (!quick) continue;
     let sd = inside || (myL >= oL ? 1 : -1); if (Math.abs(clamp(oL + sd * 3.4, -lim, lim) - oL) < 3.0) sd = -sd; if (Math.abs(clamp(oL + sd * 3.4, -lim, lim) - oL) < 3.0) return null;
     if (o === G.player) return null; /* the player: the s30m block handles him */
@@ -1812,7 +1812,7 @@ function aiInput2(c, T, G, skill) {
         continue;
       }
       if (di >= 1 && Math.abs(dl) < 2.8) { // car ahead in my lane
-        const quicker = v > ov + 1.5 / ag || (ag >= 0.8 && HALF_W > 4.5 && c.lap >= 2 && o.target && c.target < o.target - 0.05 && di < 9);
+        const s32pro = G.diff === 'pro' && G.session === 'race' && !G.mp && !G.mpGuest; /* s32v PRO: no trains, go round a slower car sooner */ const quicker = v > ov + (s32pro ? 0.8 : 1.5) / ag || (ag >= 0.8 && HALF_W > 4.5 && c.lap >= 2 && o.target && c.target < o.target - (s32pro ? 0.02 : 0.05) && di < 9);
         if (quicker || stopped) want = dl > 0 ? -3.0 : 3.0; // go round it (always round a stopped car)
         if (di < 7) cap = Math.min(cap, Math.max(stopped ? 6 : 0, ov + (di - 2) * 1.2 * ag));
       }
@@ -1820,7 +1820,7 @@ function aiInput2(c, T, G, skill) {
     if (G.diff === 'pro' && !window.__s30wNoRC && c.isAI && G.session === 'race' && c.lap >= 2 && !c.pitS && !c.finished && !c.failing && !c.blue && !G.mp && !G.mpGuest && !(G.sc && G.sc.on) && !G.vsc && HALF_W > 3.0) { const pw = proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi); if (pw != null && want === 0) want = pw; } /* s30w */
     c.queued = queued; c.slowT = v < 3 ? (c.slowT || 0) + 1 / 60 : 0; // s23c: c.towK comes from towStep (every car, him too)
     if (c.blueBy) c.blueUntil = (G.time || 0) + 1.2; else if (c.blueUntil > (G.time || 0) && c.blueRef && !c.blueRef.finished && (() => { let q = c.blueRef.idx - c.idx; if (q > N / 2) q -= N; if (q < -N / 2) q += N; return q < 1 && q > -45; })()) { c.blueBy = c.blueRef; c.blueL = latOf(T, c.blueRef); }
-    c.blueRef = c.blueBy; c.blue = !!c.blueBy; if (c.blue) { if (!c.blueOn) { c.blueOn = true; c.blueN = (c.blueN || 0) + 1; } want = (myL >= c.blueL ? 1 : -1) * (G.session === 'quali' ? Math.max(3.2, HALF_W - 1.2) : 3.2); } else c.blueOn = false; // let the faster car through
+    c.blueRef = c.blueBy; c.blue = !!c.blueBy; if (c.blue) { if (!c.blueOn) { c.blueOn = true; c.blueN = (c.blueN || 0) + 1; } if (!(c.blueBy === G.player && G.diff === 'pro' && G.session === 'race' && !G.mp && !G.mpGuest)) want = (myL >= c.blueL ? 1 : -1) * (G.session === 'quali' ? Math.max(3.2, HALF_W - 1.2) : 3.2); /* s32v PRO (the player): a lapped car does not step aside for him, it only slows a little (c.blue below) and never fights */ } else c.blueOn = false; // let the faster car through
     if (c.failing && (G.time || 0) - c.failing > 1.5) { const sd = myL >= 0 ? 1 : -1; if (!G.cars.some(o => o !== c && !o.dnf && Math.abs(o.idx - c.idx) < 4 && (latOf(T, o) - myL) * sd > 0 && Math.abs(latOf(T, o) - myL) < 3.2)) want = sd * 6; else want = 0; } // broken car: lift, then pull over
     if (c.debDodge && c.debDodge.until > (G.time || 0) && !c.blue && !c.failing) want = (c.debDodge.lat - R.off[ti]) || 0.01; // s23d: steer round debris
   const lim = Math.max(0, HALF_W - 1.5);
@@ -1888,7 +1888,7 @@ function aiInput2(c, T, G, skill) {
             }
           }
           if (pv > v + 1.5 && along > -16 && Math.abs(pL - absT) < GAP) hold = true; // faster car closing: don't drift across his nose
-          if ((pv > v + 2.5 || c.blue) && along > -14 && !c.defSide) { const sd = myL >= pL ? 1 : -1; absT = clamp(pL + sd * (GAP + 0.4), -limA, limA); if (!G.mp && !G.mpGuest) { if (c.s30mLv == null || now > (c.s30mLvT || 0) || c.s30mLvS !== sd) { c.s30mLv = absT; c.s30mLvS = sd; } else absT = sd > 0 ? Math.max(absT, c.s30mLv) : Math.min(absT, c.s30mLv); c.s30mLvT = now + 0.6; } engaged = true; hold = false; } /* s30m: pick the side once and hold it (it used to re-aim at him every frame: weaving in front of him); it may only move further away from him */ // he is clearly quicker: leave him the line
+          if ((pv > v + 2.5 || c.blue) && along > -14 && !c.defSide && !(G.diff === 'pro' && G.session === 'race' && !G.mp && !G.mpGuest)) { /* s32v PRO: no car moves out of his way */ const sd = myL >= pL ? 1 : -1; absT = clamp(pL + sd * (GAP + 0.4), -limA, limA); if (!G.mp && !G.mpGuest) { if (c.s30mLv == null || now > (c.s30mLvT || 0) || c.s30mLvS !== sd) { c.s30mLv = absT; c.s30mLvS = sd; } else absT = sd > 0 ? Math.max(absT, c.s30mLv) : Math.min(absT, c.s30mLv); c.s30mLvT = now + 0.6; } engaged = true; hold = false; } /* s30m: pick the side once and hold it (it used to re-aim at him every frame: weaving in front of him); it may only move further away from him */ // he is clearly quicker: leave him the line
         }
         if (c.defSide) {
           let dd = c.defUntil - c.idx; if (dd > N / 2) dd -= N; if (dd < -N / 2) dd += N;
@@ -1918,7 +1918,7 @@ function aiInput2(c, T, G, skill) {
   if (c.isAI && c.wideUntil > (G.time || 0) && !c.pitS && !c.failing && !c.finished) { c.wideBack = (G.time || 0) + 2.5; if (!c.wideHit && latOf(T, c) * c.wideSide >= c.wideX - 0.3) { c.wideHit = true; c.wideUntil = Math.min(c.wideUntil, (G.time || 0) + 0.25); } const wa = c.wideSide * c.wideX - R.off[ti]; lane = c.lane = (c.lane || 0) + clamp(wa - (c.lane || 0), -TLW.rate, TLW.rate); } /* s24b: running wide (TLW): out past the white line, then back */
   if (c.isAI && c.wideBack > (G.time || 0)) c._wl = lane;
   let s30mBr = 0, s30mSt = 0; /* s30m (the player, Nov 7: "the AI doesn't even know that I'm there ... they block me and hit me, too much contact"): the AI SEES his car. It aims where he will be in ~0.35 s, not only where he is: alongside or on his gearbox it keeps a car's width from him (and backs off when there is no room), and behind him it brakes early enough not to run into him. Race only, single player (MP unchanged). */
-  if (c.isAI && G.session === 'race' && !G.mp && !G.mpGuest && !c.pitS && !c.finished && !c.failing && !c.cd && !c.dnf) { const P = G.player;
+  if (c.isAI && G.session === 'race' && !G.mpGuest && !c.pitS && !c.finished && !c.failing && !c.cd && !c.dnf) for (const P of (G.mp ? G.cars.filter(h => h === G.player || h.netHuman) : [G.player])) { /* s32v: also in a live race (was single-player only), and for every human there: nobody torpedoes into him */
     if (P && P !== c && !P.dnf && !P.cleared && !P.garage && !P.finished && !(P.pitS && Math.abs(latOf(T, P)) > HALF_W + 0.5)) {
       let q = P.idx - c.idx; if (q > N / 2) q -= N; if (q < -N / 2) q += N;
       if (q * T.step > -16 && q * T.step < 50) {
@@ -1939,14 +1939,14 @@ function aiInput2(c, T, G, skill) {
         }
         if (al >= 4.2) { /* he is ahead: never into the back of him */
           const myLf = myL + clamp((c.vx || 0) * nx0 + (c.vy || 0) * ny0, -7, 7) * 0.45, dl = Math.min(Math.abs(pL - myL), Math.abs(pLf - myL), Math.abs(pL - myLf), Math.abs(pLf - myLf)); /* also where I am heading (merging into his lane behind him) */
-          if (dl < 2.6) { const gap = al - 5.8, pv2 = Math.max(0, pv - pDec * 0.6), m = 2.0 + 0.12 * v;
-            cap = Math.min(cap, pv2 + Math.sqrt(2 * 11 * Math.max(0, gap - m)));
+          const s32K = G.diff === 'pro' || G.diff === 'easy' || G.mp; /* s32v: no torpedoing: a wider lane, an earlier and softer brake for a human ahead */ if (dl < (s32K ? 3.3 : 2.6)) { const gap = al - 5.8, pv2 = Math.max(0, pv - pDec * (s32K ? 1.0 : 0.6)), m = s32K ? 3.0 + 0.17 * v : 2.0 + 0.12 * v;
+            cap = Math.min(cap, pv2 + Math.sqrt(2 * (s32K ? 7.5 : 11) * Math.max(0, gap - m)));
             const vc = v - pv2; if (vc > 0 && gap < m + vc * 1.0) s30mBr = clamp(0.5 + vc / 6, 0.5, 1); }
         }
       }
     }
   }
-  if (c.isAI && G.diff === 'pro' && !window.__s30wNoKeep && G.session === 'race' && !G.mp && !G.mpGuest && !c.pitS && !c.finished && !c.failing && !c.cd && !c.dnf) { /* s30w PRO: the s30m keep-out layer between AI cars too (a car's width alongside, back off with no room, never into the back of a car merging behind it) */
+  if (c.isAI && (G.diff === 'pro' || G.diff === 'easy') /* s32v: Easy too, calm racing between the AI cars */ && !window.__s30wNoKeep && G.session === 'race' && !G.mpGuest && !c.pitS && !c.finished && !c.failing && !c.cd && !c.dnf) { /* s30w PRO: the s30m keep-out layer between AI cars too (a car's width alongside, back off with no room, never into the back of a car merging behind it) */
     const tx0 = T.TX[c.idx], ty0 = T.TY[c.idx], nx0 = -ty0, ny0 = tx0, now = G.time || 0, lm = Math.max(0.5, HALF_W - 1.15);
     const myL = (c.x - T.X[c.idx]) * nx0 + (c.y - T.Y[c.idx]) * ny0, myLv = clamp((c.vx || 0) * nx0 + (c.vy || 0) * ny0, -7, 7);
     for (const O of G.cars) { if (O === c || O === G.player || O.dnf || O.cleared || O.garage || O.finished || O.cd || (O.pitS && Math.abs(latOf(T, O)) > HALF_W + 0.5)) continue;

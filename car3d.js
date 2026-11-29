@@ -1158,7 +1158,7 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
   if (opts.wheels) inner.add(wheelSet(opts.tyreCol || compoundColor(opts.compound != null ? opts.compound : (team.id.length + dIdx)), alpha, wheelCover(team)));
   // the brake light: view3d sets userData.brake.material.color; the flap: both LOD flaps follow the hi one
   g.userData.brake = bl1; g.userData.lights = { rear: LG.rear, lat: LG.lat, mat: lightM, k: {} }; g.userData.epPts = LG.epPts; g.userData.latPts = LG.latPts; g.userData.ersPt = LG.ersPt; setCarLights(g, LIGHT_IDLE); g.userData.flap = flap; g.userData.flapMid = flapM; g.userData.flapShut = RWs.shut; g.userData.flapOpen = RWs.open; g.userData.fwFlaps = [ffl, fflM]; g.userData.helmet = hide; g.userData.helmetMid = hideM;
-  sw3.visible = false; /* s32u: hidden on every car, the T-cam draws its own wheel */ g.userData.sw3 = sw3; g.userData.tcamPiece = tcamPiece; g.userData.halo = new THREE.Object3D(); g.userData.pillar = new THREE.Object3D(); g.userData.lod = lod;
+  sw3.visible = false; /* s32v: hidden on every car, the T-cam draws its own wheel */ g.userData.sw3 = sw3; g.userData.tcamPiece = tcamPiece; g.userData.halo = new THREE.Object3D(); g.userData.pillar = new THREE.Object3D(); g.userData.lod = lod;
   g.userData.compound = compoundColor(opts.compound != null ? opts.compound : (team.id.length + dIdx));
   return g;
 }
