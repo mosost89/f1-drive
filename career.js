@@ -162,7 +162,7 @@ function roundTech(k, c) {
     const weak = ids.slice().sort((a,b) => tierRank(k,b)-tierRank(k,a))[0];
     if (weak && !events.some(e => e.team === weak)) {
       const seats = (k.seats[weak] || []).filter(Boolean), code = seats[Math.floor(Math.random() * seats.length)];
-      if (code) { const pace = 0.0014 + Math.random() * 0.0014; k.tech[weak] = Math.min(0.004, (k.tech[weak] || 0) + pace); events.push({ team: weak, code, part: 'breakthrough upgrade', pace, penalty: 0, surprise: true }); }
+      if (code) { const pace = 0.004 + Math.random() * 0.004; k.tech[weak] = Math.min(0.025, (k.tech[weak] || 0) + pace); events.push({ team: weak, code, part: 'breakthrough upgrade', pace, penalty: 0, surprise: true }); }
     }
   }
   k.techEvents[key] = events;
