@@ -1110,6 +1110,33 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
   const num = opts.num != null && opts.num !== '' ? opts.num : NUMBERS[code] != null ? NUMBERS[code] : SN[code] != null ? SN[code] : NUMBERS[(team.codes || [])[dIdx]]; /* s24a: a custom driver with no number keeps the seat's number */
   const hm = makeHelmet(code, team, { num, helmet: opts.helmet, nat: opts.nat, name: opts.name, alpha: tr ? alpha : undefined, hq: !!(opts.helmet || opts.hq) });
   hm.position.set(warpX(-0.17), 0.8, 0); hm.scale.setScalar(0.15); hm.rotation.z = -0.12; hide.add(hm); g.userData.helmetDet = hm;
+  /* s32p: physical in-car steering assembly for the roll-hoop T-cam. Coordinates are car-local (x forward, y up, z across); this is real geometry, not a screen overlay. */
+  const sw3 = new THREE.Group(); sw3.name = 'physical-driver-controls';
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.72, metalness: 0.18 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x292c31, roughness: 0.9 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x777d85, metalness: 0.72, roughness: 0.34 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.92 });
+  const suitMat = new THREE.MeshStandardMaterial({ color: L.pod || '#17191d', roughness: 0.94 });
+  const wheel = new THREE.Group(); wheel.position.set(warpX(0.57), 0.635, 0); sw3.add(wheel);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.016, 8, 28), wheelMat); rim.rotation.y = Math.PI / 2; wheel.add(rim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.045, 12), metalMat); hub.rotation.z = Math.PI / 2; wheel.add(hub);
+  for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.105, 0.012), metalMat);
+    spoke.position.set(0, Math.cos(a) * 0.052, Math.sin(a) * 0.052); spoke.rotation.x = -a; wheel.add(spoke);
+  }
+  const grip = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.022, 7, 28, Math.PI * 0.72), gripMat);
+  grip.rotation.y = Math.PI / 2; grip.rotation.z = Math.PI * 0.14; wheel.add(grip);
+  const armSegment = (a, b, radius, material) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.82, radius, d.length(), 8), material);
+    mesh.position.copy(A).add(B).multiplyScalar(0.5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()); sw3.add(mesh); return mesh;
+  };
+  for (const side of [-1, 1]) {
+    const shoulder = [warpX(0.20), 0.755, side * 0.155], elbow = [warpX(0.43), 0.735, side * 0.19], hand = [warpX(0.57), 0.715, side * 0.118];
+    armSegment(shoulder, elbow, 0.043, suitMat); armSegment(elbow, hand, 0.038, suitMat);
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), gloveMat); glove.position.set(...hand); glove.scale.set(0.78, 0.82, 1.12); sw3.add(glove);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.043, 0.055, 8), gripMat); cuff.position.set((elbow[0]+hand[0])*0.5, (elbow[1]+hand[1])*0.5, (elbow[2]+hand[2])*0.5); cuff.rotation.z = Math.PI/2; sw3.add(cuff);
+  }
+  hi.add(sw3);
   const RWs = gs.SH.rw, flap = new THREE.Mesh(gs.flap, M.paintHi); flap.position.set(gs.fpv[0], gs.fpv[1], 0); flap.rotation.z = RWs.shut; hi.add(flap);
   const ffl = new THREE.Mesh(gs.fflap, M.paintHi); ffl.position.set(gs.fwpv[0], gs.fwpv[1], 0); hi.add(ffl);
   const nat = opts.nat != null ? opts.nat : (typeof window !== 'undefined' && window.F1Flags && window.F1Flags.DRIVER_NAT[code]) || '';
@@ -1131,7 +1158,7 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
   if (opts.wheels) inner.add(wheelSet(opts.tyreCol || compoundColor(opts.compound != null ? opts.compound : (team.id.length + dIdx)), alpha, wheelCover(team)));
   // the brake light: view3d sets userData.brake.material.color; the flap: both LOD flaps follow the hi one
   g.userData.brake = bl1; g.userData.lights = { rear: LG.rear, lat: LG.lat, mat: lightM, k: {} }; g.userData.epPts = LG.epPts; g.userData.latPts = LG.latPts; g.userData.ersPt = LG.ersPt; setCarLights(g, LIGHT_IDLE); g.userData.flap = flap; g.userData.flapMid = flapM; g.userData.flapShut = RWs.shut; g.userData.flapOpen = RWs.open; g.userData.fwFlaps = [ffl, fflM]; g.userData.helmet = hide; g.userData.helmetMid = hideM;
-  g.userData.tcamPiece = tcamPiece; g.userData.halo = new THREE.Object3D(); g.userData.pillar = new THREE.Object3D(); g.userData.lod = lod;
+  g.userData.sw3 = sw3; g.userData.tcamPiece = tcamPiece; g.userData.halo = new THREE.Object3D(); g.userData.pillar = new THREE.Object3D(); g.userData.lod = lod;
   g.userData.compound = compoundColor(opts.compound != null ? opts.compound : (team.id.length + dIdx));
   return g;
 }
