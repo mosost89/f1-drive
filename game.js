@@ -26,7 +26,7 @@ const WIDE_HW = 9.0;         // s16: the 'wide' option — an 18 m road everywhe
 const TRACK_W = { // s16: typical racing width (m) per the s16 track data table (f1-s16-track-data.json)
   'au-1953': 13, 'cn-2004': 14, 'jp-1962': 12, 'bh-2002': 15, 'sa-2021': 12, 'us-2022': 12.5, 'ca-1978': 11, 'mc-1929': 9, 'es-1991': 12.5, 'at-1969': 12.5, 'gb-1948': 15, 'be-1925': 11.5, 'hu-1986': 11, 'nl-1948': 11, 'it-1922': 11, 'es-2026': 12, 'az-2016': 12, 'sg-2008': 12, 'us-2012': 15, 'mx-1962': 12, 'br-1940': 12, 'us-2023': 13.5, 'qa-2004': 12, 'ae-2009': 14, 'it-1953': 12, 'my-1999': 17, 'tr-2005': 15, 'de-1932': 14, 'de-1927': 14, 'pt-2008': 14, 'fr-1969': 12, 'it-1914': 14, 'za-1961': 12, 'us-1956': 11.6, 'ar-1952': 12, 'br-1977': 13, 'fr-1960': 13, 'pt-1972': 13, 'ru-2014': 15, 'us-1909': 14,
   'in-2011': 16, 'kr-2010': 15, 'jp-1965': 15, 'gb-1931': 11, 'es-1985': 12, 'ca-1961': 11, 'jp-1990': 12, 'se-1968': 12, 'fr-1972': 10, 'de-1994': 12, 'il-2026': 12,
-  'us-1975': 12, 'au-1985': 12, 'us-1982': 12, 'fr-1926': 11, 'be-1963': 12, 'es-1967': 12, 'us-1981': 13, 'us-1989': 12, 'es-1933': 11, 'be-1971': 12, 'ca-1964': 12, 'ma-1957': 11, 'pt-1950': 11, 'fr-1950': 11, 'it-1924': 11, 'us-1957': 12, 'at-1957': 14, 'us-1984': 12, 'es-1946': 12, 'th-2028': 12,
+  'us-1975': 12, 'au-1985': 12, 'us-1982': 12, 'fr-1926': 11, 'be-1963': 12, 'es-1967': 12, 'us-1981': 13, 'us-1989': 12, 'es-1933': 11, 'be-1971': 12, 'ca-1964': 12, 'ma-1957': 11, 'pt-1950': 11, 'fr-1950': 11, 'it-1924': 11, 'us-1957': 12, 'at-1957': 14, 'us-1984': 12, 'es-1946': 12, 'th-2028': 12, 'sa-2028': 12, 'rw-2030': 12, /* s31g: Qiddiya + Rwanda concepts (modern Grade 1 widths) */
   'es-2008': 13, 'fr-1965': 12, 'us-1950': 14, 'fr-1958': 11, 'za-1959': 12, 'gb-1954': 12, 'de-1921': 14, 'gb-1926': 11, 'ch-1931': 11, 'pt-1954': 11 }; /* s30i: batch 1-3 */ /* s30a: the ten added classics */ /* s30b: Tel Aviv concept, street-tight but raceable */
 function widthFor(def) { // s16: the real track width in metres (half of it), from the s16 track data table
   if (def && def.cust && +def.cust.w) { const hw = clamp(+def.cust.w, 9, 20) / 2; return state.width === 'wide' ? Math.max(WIDE_HW, hw) : hw; } /* s28g: the width he picked in CUSTOMIZE */
@@ -261,7 +261,7 @@ const TRACK_FIX = {
   'fr-1958': { noImagery: 1 },
   'gb-1954': { noImagery: 1 },
   'de-1921': { noImagery: 1 },
-  'th-2028': { noImagery: 1 },
+  'th-2028': { noImagery: 1 }, 'sa-2028': { noImagery: 1 }, 'rw-2030': { noImagery: 1 }, /* s31g: concepts */
   'ch-1931': { noImagery: 1 },
   'it-1924': { aiV: [[340, 500, 0.88]] }, /* s30i: AI braking where cars ran wide in tests */
   'be-1971': { aiV: [[-830, -760, 0.9]] },
@@ -839,7 +839,7 @@ const PIT_TRACK = { // s16: every circuit's pit at its real place and size (sign
   'at-1957': { side: -1, E0: -200, noShift: 1 },
   'us-1984': { side: -1, E0: -200, noShift: 1 },
   'es-1946': { side: -1, E0: -200, noShift: 1 },
-  'th-2028': { side: 1, E0: -200, noShift: 1 },
+  'th-2028': { side: 1, E0: -200, noShift: 1 }, 'sa-2028': { side: 1, E0: -200, noShift: 1 }, 'rw-2030': { side: 1, E0: -200, noShift: 1 }, /* s31g */
   /* s30i batch 2 */
   'es-2008': { side: 1, E0: -200, noShift: 1 },
   'fr-1965': { side: -1, E0: -200, noShift: 1 },
@@ -1011,7 +1011,7 @@ function wxWear(t, w) { const c = wxCat(t); if (c === 'D') return w > 0.2 ? 0.6 
 const RAIN_ODDS = { 'be-1925': 0.55, 'br-1940': 0.5, 'gb-1948': 0.32, 'jp-1962': 0.32, 'ca-1978': 0.3, 'hu-1986': 0.25, 'nl-1948': 0.28, 'it-1953': 0.28, 'cn-2004': 0.28, 'my-1999': 0.35, 'de-1927': 0.35, 'de-1932': 0.25, 'us-1956': 0.2, 'sg-2008': 0.18, 'at-1969': 0.18, 'tr-2005': 0.15, 'za-1961': 0.12,
   'au-1953': 0.12, 'mc-1929': 0.12, 'it-1922': 0.12, 'us-2012': 0.12, 'mx-1962': 0.1, 'it-1914': 0.12, 'es-1991': 0.1, 'es-2026': 0.1, 'pt-2008': 0.1, 'fr-1969': 0.1, 'az-2016': 0.06, 'us-2022': 0.05, 'us-2023': 0.02, 'bh-2002': 0.01, 'sa-2021': 0.01, 'qa-2004': 0.02, 'ae-2009': 0.01, 'ar-1952': 0.12, 'br-1977': 0.15, 'fr-1960': 0.18, 'pt-1972': 0.12, 'ru-2014': 0.08, 'us-1909': 0.08,
   'in-2011': 0.03, 'kr-2010': 0.12, 'jp-1965': 0.35, 'gb-1931': 0.35, 'es-1985': 0.08, 'ca-1961': 0.15, 'jp-1990': 0.2, 'se-1968': 0.2, 'fr-1972': 0.18, 'de-1994': 0.25, 'il-2026': 0.04,
-  'us-1975': 0.03, 'au-1985': 0.12, 'us-1982': 0.15, 'fr-1926': 0.15, 'be-1963': 0.3, 'es-1967': 0.08, 'us-1981': 0.01, 'us-1989': 0.03, 'es-1933': 0.08, 'be-1971': 0.3, 'ca-1964': 0.2, 'ma-1957': 0.05, 'pt-1950': 0.15, 'fr-1950': 0.25, 'it-1924': 0.08, 'us-1957': 0.02, 'at-1957': 0.2, 'us-1984': 0.05, 'es-1946': 0.06, 'th-2028': 0.25,
+  'us-1975': 0.03, 'au-1985': 0.12, 'us-1982': 0.15, 'fr-1926': 0.15, 'be-1963': 0.3, 'es-1967': 0.08, 'us-1981': 0.01, 'us-1989': 0.03, 'es-1933': 0.08, 'be-1971': 0.3, 'ca-1964': 0.2, 'ma-1957': 0.05, 'pt-1950': 0.15, 'fr-1950': 0.25, 'it-1924': 0.08, 'us-1957': 0.02, 'at-1957': 0.2, 'us-1984': 0.05, 'es-1946': 0.06, 'th-2028': 0.25, 'sa-2028': 0.01, /* s31g: Qiddiya desert, like Jeddah/Bahrain */ 'rw-2030': 0.25, /* s31g: Kigali highlands, two rainy seasons */
   'es-2008': 0.05, 'fr-1965': 0.25, 'us-1950': 0.1, 'fr-1958': 0.2, 'za-1959': 0.1, 'gb-1954': 0.35, 'de-1921': 0.2, 'gb-1926': 0.35, 'ch-1931': 0.3, 'pt-1954': 0.08 }; /* s30i: batch 1 (prep notes: climate odds for the race month) */ /* s30a */ /* s30b: dry Mediterranean */
 function rainOdds(def) { const id = def && def.id; return RAIN_ODDS[id] != null ? RAIN_ODDS[id] : 0.15; }
 // one session's plan: u = 0 … 1 through the session; each rain spell has an intensity r (≈ the track wetness it brings: 0.3 light, 0.8 heavy)
@@ -1061,7 +1061,7 @@ const LAPS_FULL = 99, LAP_OPTS = [1, 2, 3, 5, 8, 10, 15, 20, 30, LAPS_FULL];
 const REAL_LAPS = { 'au-1953': 58, 'cn-2004': 56, 'jp-1962': 53, 'bh-2002': 57, 'sa-2021': 50, 'us-2022': 57, 'ca-1978': 70, 'mc-1929': 78, 'es-1991': 66, 'at-1969': 71, 'gb-1948': 52, 'be-1925': 44, 'hu-1986': 70, 'nl-1948': 72, 'it-1922': 53, 'es-2026': 57, 'az-2016': 51, 'sg-2008': 62, 'us-2012': 56, 'mx-1962': 71, 'br-1940': 71, 'us-2023': 50, 'qa-2004': 57, 'ae-2009': 58,
   'it-1953': 63, 'my-1999': 56, 'tr-2005': 58, 'de-1932': 67, 'de-1927': 60, 'pt-2008': 66, 'fr-1969': 53, 'it-1914': 59, 'za-1961': 72, 'us-1956': 59, 'ar-1952': 72, 'br-1977': 61, 'fr-1960': 70, 'pt-1972': 70, 'ru-2014': 53, 'us-1909': 73,
   'in-2011': 60, 'kr-2010': 55, 'jp-1965': 67, 'gb-1931': 76, 'es-1985': 69, 'ca-1961': 80, 'jp-1990': 83, 'se-1968': 70, 'fr-1972': 79, 'de-1994': 45 /* s30a: the last F1 race at each */, 'il-2026': 54 /* s30b: concept, 54 x 5.741 km = 310 km */,
-  'us-1975': 80, 'au-1985': 81, 'us-1982': 63, 'fr-1926': 48, 'be-1963': 70, 'es-1967': 80, 'us-1981': 75, 'us-1989': 81, 'es-1933': 75, 'be-1971': 85, 'ca-1964': 90, 'ma-1957': 53, 'pt-1950': 55, 'fr-1950': 60, 'it-1924': 18, 'us-1957': 75, 'at-1957': 105, 'us-1984': 67, 'es-1946': 80, 'th-2028': 57, 'es-2008': 57, 'fr-1965': 80, 'us-1950': 42, 'fr-1958': 38, 'za-1959': 85, 'gb-1954': 75, 'de-1921': 60, 'gb-1926': 75, 'ch-1931': 66, 'pt-1954': 62 /* s30i: the last F1 race on each layout (Pescara 18 x 25.8 km; Bangkok concept 57 x 5.732 km) */ }; /* s28e: the last F1 race at each of the six added classics */
+  'us-1975': 80, 'au-1985': 81, 'us-1982': 63, 'fr-1926': 48, 'be-1963': 70, 'es-1967': 80, 'us-1981': 75, 'us-1989': 81, 'es-1933': 75, 'be-1971': 85, 'ca-1964': 90, 'ma-1957': 53, 'pt-1950': 55, 'fr-1950': 60, 'it-1924': 18, 'us-1957': 75, 'at-1957': 105, 'us-1984': 67, 'es-1946': 80, 'th-2028': 57, 'sa-2028': 39, /* s31g: 39 x 7.770 km = 303 km */ 'rw-2030': 51, /* s31g: 51 x 6.0 km = 306 km */ 'es-2008': 57, 'fr-1965': 80, 'us-1950': 42, 'fr-1958': 38, 'za-1959': 85, 'gb-1954': 75, 'de-1921': 60, 'gb-1926': 75, 'ch-1931': 66, 'pt-1954': 62 /* s30i: the last F1 race on each layout (Pescara 18 x 25.8 km; Bangkok concept 57 x 5.732 km) */ }; /* s28e: the last F1 race at each of the six added classics */
 function fullLaps(def) { const id = def && def.id; if (id && REAL_LAPS[id]) return REAL_LAPS[id]; const len = def && def.len; return len > 500 ? clamp(Math.ceil(305000 / len), 10, 80) : 50; } /* own / other tracks: the FIA minimum race distance (305 km) */
 function lapsFor(v, def) { v = +v || 2; return v >= LAPS_FULL ? fullLaps(def) : v; }
 function lapsLabel(v, def) { v = +v || 2; return v >= LAPS_FULL ? 'Full distance' + (def ? ' (' + fullLaps(def) + ' laps)' : '') : v + (v === 1 ? ' lap' : ' laps'); }
@@ -2374,7 +2374,7 @@ const TURNS = { 'au-1953': 14, 'cn-2004': 16, 'jp-1962': 18, 'bh-2002': 15, 'sa-
   'nl-1948': 14, 'it-1922': 11, 'es-2026': 22, 'az-2016': 20, 'sg-2008': 19, 'us-2012': 20, 'mx-1962': 17, 'br-1940': 15, 'us-2023': 17, 'qa-2004': 16, 'ae-2009': 16,
   'it-1953': 19, 'my-1999': 15, 'tr-2005': 14, 'de-1932': 17, 'de-1927': 15, 'pt-2008': 15, 'fr-1969': 15, 'it-1914': 15, 'za-1961': 16, 'us-1956': 11, 'fr-1960': 17, 'pt-1972': 13, 'ru-2014': 18, 'us-1909': 13,
   'in-2011': 16, 'kr-2010': 18, 'jp-1965': 16, 'gb-1931': 12, 'es-1985': 13, 'ca-1961': 10, 'jp-1990': 13, 'il-2026': 18,
-  'us-1975': 13, 'au-1985': 16, 'us-1982': 22, 'fr-1926': 7, 'be-1963': 15, 'es-1967': 14, 'us-1981': 14, 'us-1989': 15, 'es-1933': 12, 'be-1971': 7, 'ca-1964': 15, 'ma-1957': 18, 'pt-1950': 19, 'fr-1950': 12, 'it-1924': 59, 'us-1957': 9, 'at-1957': 4, 'us-1984': 23, 'es-1946': 6, 'th-2028': 18,
+  'us-1975': 13, 'au-1985': 16, 'us-1982': 22, 'fr-1926': 7, 'be-1963': 15, 'es-1967': 14, 'us-1981': 14, 'us-1989': 15, 'es-1933': 12, 'be-1971': 7, 'ca-1964': 15, 'ma-1957': 18, 'pt-1950': 19, 'fr-1950': 12, 'it-1924': 59, 'us-1957': 9, 'at-1957': 4, 'us-1984': 23, 'es-1946': 6, 'th-2028': 18, 'sa-2028': 21, /* s31g: official Qiddiya count */ 'rw-2030': 17, /* s31g: official Rwanda spec */
   'es-2008': 25, 'fr-1965': 8, 'us-1950': 17, 'fr-1958': 48, 'za-1959': 9, 'gb-1954': 8, 'de-1921': 4, 'gb-1926': 9, 'ch-1931': 13, 'pt-1954': 6 }; /* s30i: published corner counts (Pescara: counted) */ /* s30b: Tel Aviv concept 18 */ /* s30a: official counts (Anderstorp, Dijon and old Hockenheim: counted from the shape) */
 const _turnsC = new Map();
 function trackTurns(t) { if (!t) return 0; if (TURNS[t.id]) return TURNS[t.id]; const key = t.id + '|' + t.len + '|' + (t.edited || 0); if (_turnsC.has(key)) return _turnsC.get(key);
