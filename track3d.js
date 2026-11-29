@@ -1019,26 +1019,31 @@ export function buildTunnel(T, HW, range) {
 // bridge deck for the raised branch of a self-crossing track: road, lines, parapets, girders and piers (depth-tested)
 export function buildBridge(T, HW) {
   if (!T.hasBridge) return null;
+  const qiddiya = T.def && T.def.id === 'sa-2028';
   const N = T.N, Z = T.Z, pos = [], col = [], c = new THREE.Color();
   const P = (i, o, y) => [T.X[i] - T.TY[i] * o, y, T.Y[i] + T.TX[i] * o];
   const quad = (a, b, cc, d, color) => { c.set(color); pos.push(...a, ...b, ...cc, ...a, ...cc, ...d); for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b); };
   for (let i = 0; i < N; i++) {
-    const j = (i + 1) % N; if (Z[i] < 0.3 && Z[j] < 0.3) continue; if (T.EM && (T.EM[i] || T.EM[j])) continue; // banked / hill sections: buildRaised
-    const zi = Z[i] + 0.02, zj = Z[j] + 0.02, E = HW + 1.4;
-    quad(P(i, -(HW - 0.25), zi + 0.01), P(i, HW - 0.25, zi + 0.01), P(j, HW - 0.25, zj + 0.01), P(j, -(HW - 0.25), zj + 0.01), (i >> 3) % 2 ? '#3b3c42' : '#393a40');
-    for (const s of [1, -1]) {
-      quad(P(i, s * (HW - 0.25), zi + 0.01), P(i, s * (HW + 0.45), zi + 0.01), P(j, s * (HW + 0.45), zj + 0.01), P(j, s * (HW - 0.25), zj + 0.01), '#f2f2f2');
-      quad(P(i, s * (HW + 0.45), zi), P(i, s * E, zi), P(j, s * E, zj), P(j, s * (HW + 0.45), zj), '#6f7075');
-      quad(P(i, s * E, zi), P(i, s * E, zi + 1.1), P(j, s * E, zj + 1.1), P(j, s * E, zj), '#c9cbd0'); // parapet
-      quad(P(i, s * E, zi - 1.3), P(i, s * E, zi), P(j, s * E, zj), P(j, s * E, zj - 1.3), '#8a8d93');   // girder face
+    const j = (i + 1) % N; if (Z[i] < 0.3 && Z[j] < 0.3) continue; if (T.EM && (T.EM[i] || T.EM[j])) continue;
+    const zi = Z[i] + 0.02, zj = Z[j] + 0.02, E = HW + (qiddiya ? 0.9 : 1.4);
+    // Keep the elevated section looking like racing tarmac, not a massive concrete viaduct.
+    quad(P(i, -(HW - 0.25), zi + 0.01), P(i, HW - 0.25, zi + 0.01), P(j, HW - 0.25, zj + 0.01), P(j, -(HW - 0.25), zj + 0.01), qiddiya ? '#42464b' : ((i >> 3) % 2 ? '#3b3c42' : '#393a40'));
+    for (const side of [1, -1]) {
+      const kerb = qiddiya && (Math.floor(i / 5) % 2 === 0) ? '#e10600' : '#f2f2f2';
+      quad(P(i, side * (HW - 0.25), zi + 0.01), P(i, side * (HW + 0.45), zi + 0.01), P(j, side * (HW + 0.45), zj + 0.01), P(j, side * (HW - 0.25), zj + 0.01), kerb);
+      quad(P(i, side * (HW + 0.45), zi), P(i, side * E, zi), P(j, side * E, zj), P(j, side * (HW + 0.45), zj), qiddiya ? '#4b5056' : '#6f7075');
+      quad(P(i, side * E, zi), P(i, side * E, zi + (qiddiya ? 0.65 : 1.1)), P(j, side * E, zj + (qiddiya ? 0.65 : 1.1)), P(j, side * E, zj), qiddiya ? '#858b91' : '#c9cbd0');
+      if (!qiddiya) quad(P(i, side * E, zi - 1.3), P(i, side * E, zi), P(j, side * E, zj), P(j, side * E, zj - 1.3), '#8a8d93');
     }
-    quad(P(i, -E, zi - 1.3), P(i, E, zi - 1.3), P(j, E, zj - 1.3), P(j, -E, zj - 1.3), '#55585e'); // underside
-    if (i % 9 === 0 && Z[i] > 2.5) for (const s of [1, -1]) { // piers, kept off the road below
-      const p = P(i, s * (HW + 0.6), 0), [x, , z] = p; let clear = true;
-      for (let k = 0; k < N; k += 2) { if (Z[k] > 0.3) continue; if (Math.hypot(T.X[k] - x, T.Y[k] - z) < HW + 2.5) { clear = false; break; } }
-      if (!clear) continue;
-      const w = 0.9, y1 = Z[i] - 1.3, cs = [[-w, -w], [w, -w], [w, w], [-w, w]];
-      for (let q = 0; q < 4; q++) { const a = cs[q], b = cs[(q + 1) % 4]; quad([x + a[0], 0, z + a[1]], [x + b[0], 0, z + b[1]], [x + b[0], y1, z + b[1]], [x + a[0], y1, z + a[1]], '#a2a5ab'); }
+    if (!qiddiya) {
+      quad(P(i, -E, zi - 1.3), P(i, E, zi - 1.3), P(j, E, zj - 1.3), P(j, -E, zj - 1.3), '#55585e');
+      if (i % 9 === 0 && Z[i] > 2.5) for (const side of [1, -1]) {
+        const p = P(i, side * (HW + 0.6), 0), [x, , z] = p; let clear = true;
+        for (let k = 0; k < N; k += 2) { if (Z[k] > 0.3) continue; if (Math.hypot(T.X[k] - x, T.Y[k] - z) < HW + 2.5) { clear = false; break; } }
+        if (!clear) continue;
+        const w = 0.9, y1 = Z[i] - 1.3, cs = [[-w, -w], [w, -w], [w, w], [-w, w]];
+        for (let q = 0; q < 4; q++) { const a = cs[q], b = cs[(q + 1) % 4]; quad([x + a[0], 0, z + a[1]], [x + b[0], 0, z + b[1]], [x + b[0], y1, z + b[1]], [x + a[0], y1, z + a[1]], '#a2a5ab'); }
+      }
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
