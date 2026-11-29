@@ -1,10 +1,10 @@
 {
- "id": "/",
+ "id": "/f1-drive/",
  "name": "F1 Drive",
  "short_name": "F1 Drive",
  "description": "Pick any 2026 F1 car, race real circuits in top, chase or cockpit view, or build your own track.",
- "start_url": "/",
- "scope": "/",
+ "start_url": "/f1-drive/",
+ "scope": "/f1-drive/",
  "display": "fullscreen",
  "display_override": [
   "fullscreen",
