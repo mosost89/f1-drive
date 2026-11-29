@@ -7,7 +7,7 @@
    1) A #room=CODE (or ?room=CODE) is saved to sessionStorage AND localStorage with a timestamp before anything else, so a reload can't lose it.
    2) version.json is read past every cache. If the live build is newer than this page, the waiting service worker is told to take over and the page reloads ONCE (guarded per version) onto the new build, room code kept. mp.js waits for this before joining. */
 (function () {
-  var BUILD = 's32k', KEY = 'f1PendingRoom', TRY = 'f1BootTry', code = null, hash0 = location.hash || '';
+  var BUILD = 's32l', KEY = 'f1PendingRoom', TRY = 'f1BootTry', code = null, hash0 = location.hash || '';
   var B = window.F1BOOT = { build: BUILD, pending: true, reloading: false, room: null }; window.F1D_VERSION = BUILD; /* s29t: every module URL reads this one tag */
   function done() { B.pending = false; }
   try { var m = (location.hash || '').match(/^#room=([A-Za-z0-9]{4,8})/); if (m) code = m[1]; else { var q = new URLSearchParams(location.search).get('room'); if (q && /^[A-Za-z0-9]{4,8}$/.test(q)) code = q; } } catch (e) {}
