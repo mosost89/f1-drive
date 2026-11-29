@@ -1,5 +1,5 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
-import * as THREE from './three.module.min.js?v=s31d7';
+import * as THREE from './three.module.min.js?v=s32h';
 import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s31d7';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
@@ -1794,13 +1794,12 @@ V.render = function (G, mode, ground) {
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32f: T-cam eye moved ahead of the yellow/black roll-hoop housing so the housing sits behind the lens and cannot block the forward view. */
-    camera.position.set(P.x + fx * 0.08, 1.48, P.y + fy * 0.08);
-    camera.fov = 66 + spd * 0.045;
-    tmpV.set(P.x + fx * 30, 0.78, P.y + fy * 30); camera.lookAt(tmpV);
+    /* s32h: true high-mounted T-cam, above and just behind the driver's helmet. Keep the cockpit model out of this view. */
+    camera.position.set(P.x - fx * 0.34, 2.02, P.y - fy * 0.34);
+    camera.fov = 62 + spd * 0.035;
+    tmpV.set(P.x + fx * 34, 0.82, P.y + fy * 34); camera.lookAt(tmpV);
     if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; }
-    /* T-cam is an over-driver view: retain the visible driver and add the live steering wheel, gloves and sleeves in the lower frame. */
-    cockpitBits.visible = true; updateCockpit(G, P, spd, dt); camera.near = 0.12;
+    cockpitBits.visible = false; camera.near = 0.12;
   } else if (mode === 'cockpit') {
     S.h = P.h;
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
@@ -1928,7 +1927,7 @@ V.render = function (G, mode, ground) {
       cockpitBits.position.set(-ox, -oy, -oz); cockpitBits.rotation.set(-rx, 0, 0); if (CC) { CC.position.set(-ox, -oy, -oz); CC.rotation.set(-rx, 0, 0); } V._hm = { gl: +gl.toFixed(2), gb: +gb.toFixed(2), ox: +ox.toFixed(4), oy: +oy.toFixed(4), oz: +oz.toFixed(4), st: +(P.steer || 0).toFixed(2), kb: kerb };
     } else { HM.h = null; HM.la = HM.lo = 0; HM.v = Math.abs(spd || 0); cockpitBits.position.set(0, 0, 0); cockpitBits.rotation.set(0, 0, 0); } }
   if (camera.aspect < 1) camera.fov += 22; // portrait: keep a usable sideways view
-  { const ckOn = (mode === 'cockpit' || mode === 'tcam') && !!cockpitBits && cockpitBits.visible, clr = !!(window.F1D && window.F1D.state && window.F1D.state.cockpit === 'clear'); /* s32e: the same correctly scaled wheel/hands overlay is used in T-cam, too */
+  { const ckOn = mode === 'cockpit' && !!cockpitBits && cockpitBits.visible, clr = !!(window.F1D && window.F1D.state && window.F1D.state.cockpit === 'clear'); /* s32h: cockpit wheel/hands overlay is exclusive to cockpit mode */
     if (ckOn) ckLayout(cockpitBits.userData, clr, camera.fov, camera.aspect || 2);
     if (mode === 'cockpit' && V.clCk && V.clCk.visible) V.clCk.userData.layout(clr, camera.fov, camera.aspect || 2); /* s30p */
     const rc = ckOn && !clr; if (V._ckR !== rc) { V._ckR = rc; document.body.classList.toggle('ck-real', rc); } }
