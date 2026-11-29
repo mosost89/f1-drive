@@ -270,7 +270,7 @@ function simOrder(k, entries, def, quali, sprint) {
 }
 function simRound(k, c) {
   const def = F.trackById(c.races[c.i]); if (!def) { c.i++; if (c.i >= c.races.length) c.over = true; saveSeason(c); return; }
-  F.applyGrid(c.gridCfg); F.newWeekend(def); if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr);
+  F.applyGrid(c.gridCfg); F.newWeekend(def, F.formCtxOf ? F.formCtxOf(c) : null); if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); /* s31f: career form walk in the sims too */
   const L = F.allDrivers(), s = { team: c.team, di: c.driver };
   const entries = L.map(d => { const t = F.teamById(d.team), mine = d.team === s.team && d.di === s.di && !!c.me; return { code: mine ? 'ME' : d.code, me: mine, key: mine ? 'ME' : d.code, name: mine ? c.me.name : t.drivers[d.di], team: d.team }; });
   const wk = c.wk && c.wk.i === c.i ? c.wk : null;
