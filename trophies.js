@@ -569,6 +569,19 @@ S30L['th-2028'] = (b, k) => {
   [[8.4, 18, '#c8102e'], [6.8, 25.6, 'white'], [5.2, 32.6, '#22317a']].forEach(([r, y, m]) => b.put(lathe([[r - 2.4, 0], [r, 0.2], [r + 0.4, 0.6], [r - 0.2, 1], [r - 2.4, 1]], 32), m, 0, y, 0));
   b.put(tor(4.6, 0.32, 6, 32), 'chrome', 0.6, 42.4, 0, PI / 2 - 0.35, 0, 0.25); b.put(sph(1.1, 12, 8), 'redglow', 1.4, 53.4, 0); };
 
+/* Qiddiya Speed Park (concept, no race yet): a Saudi-green enamel drum on a dark plinth, a polished silver-and-gold tower inspired by the Tuwaiq escarpment, and a sweeping chrome loop recalling the circuit's dramatic elevated turns. This is an original concept trophy, not a claimed real-world award. */
+S30L['sa-2028'] = (b, k) => {
+  const y0 = plinth(b, 9, 3, 6.5, 'gloss');
+  b.put(lathe([[0, y0], [6.4, y0], [6.6, y0 + 0.8], [5.2, y0 + 1.8], [3.2, y0 + 3.6], [2.2, y0 + 5.4], [2.8, y0 + 7.2], [4.8, y0 + 9.4], [6.8, y0 + 12.4], [7.2, y0 + 15.8], [6.8, y0 + 16.4], [0, y0 + 16.4]], 36), 'chrome');
+  b.put(cyl(7.05, 7.05, 1.1, 40), '#006c35', 0, y0 + 13.2, 0);
+  b.put(tor(7.1, 0.34, 6, 40), 'silver', 0, y0 + 13.7, 0, PI / 2);
+  b.put(tor(6.8, 0.24, 6, 40), 'gold', 0, y0 + 16.1, 0, PI / 2);
+  b.put(tube([[-5.4, y0 + 12, 0], [-7.2, y0 + 20, 0], [-5.4, y0 + 29, 0], [-1.8, y0 + 37, 0], [3.4, y0 + 43, 0], [6.4, y0 + 49, 0]], 0.72, false, 48, 7), 'chrome');
+  b.put(tube([[5.4, y0 + 12, 0], [7.2, y0 + 20, 0], [5.4, y0 + 29, 0], [1.8, y0 + 37, 0], [-3.4, y0 + 43, 0], [-6.4, y0 + 49, 0]], 0.48, false, 48, 7), 'gold');
+  b.put(tor(8.1, 0.34, 6, 48), 'chrome', 0, y0 + 35, 0, PI / 2 - 0.38, 0, 0.24);
+  b.put(sph(1.15, 12, 8), 'green', 0, y0 + 51, 0);
+};
+
 Object.assign(extra, { /* s30l materials */
   blackmarble: () => new THREE.MeshPhongMaterial({ color: '#ffffff', specular: '#ffffff', shininess: 130, envMap: env(), combine: THREE.MixOperation, reflectivity: 0.12, map: tex(128, 128, (c, w, h) => { c.fillStyle = '#121214'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(200,200,210,.22)'; c.lineWidth = 1; for (let i = 0; i < 9; i++) { c.beginPath(); let x = (i * 37) % w, y = 0; c.moveTo(x, y); while (y < h) { x += (Math.sin(i * 7 + y) * 9); y += 12; c.lineTo(x, y); } c.stroke(); } }) }),
   cobaltglass: () => new THREE.MeshPhongMaterial({ color: '#1f47c8', specular: '#ffffff', shininess: 200, envMap: envT('#9fb8ff'), combine: THREE.MixOperation, reflectivity: 0.35, transparent: true, opacity: 0.88, emissive: '#081650' }),
@@ -1072,6 +1085,7 @@ TROPHY_INFO['fr-1965'] = { name: "French GP trophy (Bugatti Circuit, period desi
 TROPHY_INFO['us-1950'] = { name: "United States GP trophy (Sebring, period design)", desc: "No photo of the real 1959 trophy was found, so this is a period design: a 1950s American car trophy, a silver cast front-engined racer on a walnut block.", conf: 'low', year: 1959, plaque: "United States Grand Prix · Sebring" };
 TROPHY_INFO['ch-1931'] = { name: "Swiss GP trophy (Bremgarten, period design)", desc: "No photo of the real trophy was found, so this is a period design: a 1950s Swiss bronze statuette of the Bern bear holding the Swiss shield, on a dark stone block.", conf: 'low', year: 1954, plaque: "Grosser Preis der Schweiz · Bremgarten" };
 TROPHY_INFO['th-2028'] = { name: "Bangkok GP trophy (concept)", desc: "A planned race with no trophy yet, so this is a futuristic concept trophy in the Thai flag's red, white and blue: twisting chrome and blue ribbons rising like a temple-roof flame, three floating tiers like the prang of Wat Arun, on a drum banded like the flag.", conf: 'low', year: 2028, plaque: "Bangkok Grand Prix · concept trophy" };
+TROPHY_INFO['sa-2028'] = { name: "Qiddiya Speed Park trophy (concept)", desc: "Qiddiya has no Formula One race trophy yet. This original concept uses a Saudi-green enamel band, polished silver and gold, and a sweeping elevated loop inspired by the dramatic circuit setting.", conf: 'low', year: 2028, plaque: "Qiddiya Speed Park · concept trophy" };
 TROPHY_INFO['fr-1926'] = { name: "French GP trophy (Reims, period design)", desc: "No photo of the real Reims trophy was found, so this is a French silver-gilt Médicis vase of the 1950s-60s, the classic French trophy shape of the time.", conf: 'low', year: 1966, plaque: "Grand Prix de l'ACF · Reims" };
 TROPHY_INFO['fr-1950'] = { name: "French GP trophy (Rouen, period design)", desc: "No photo of the real Rouen trophy was found, so this is a 1960s French plaquette trophy of the time: a silver medallion in a gilt laurel wreath on white marble.", conf: 'low', year: 1968, plaque: "Grand Prix de l'ACF · Rouen" };
 TROPHY_INFO['us-1989'] = { name: "United States GP trophy (Phoenix, period design)", desc: "No photo of the real Phoenix trophy was found, so this is a period design: an early-1990s gilt sunburst like the rayed sun on the Arizona flag, on a chrome stem.", conf: 'low', year: 1991, plaque: "United States Grand Prix · Phoenix" };
