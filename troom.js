@@ -11,7 +11,7 @@
    career titles P1-P3 + constructors' titles, championship / career race podiums (quick races don't), sprint podiums (the belt buckle).
    Nothing is written to any save. A slot not won yet shows the trophy's silhouette: "WIN IT TO FILL THIS SPOT". */
 import * as THREE from './three.module.min.js?v=s31d7';
-import { makeTrophy, trophyInfo, makeSprintTrophy, trophySig, sprintNo, SPRINT_DESIGNS } from './trophies.js?v=s31d7'; /* s31d: + sprintNo / SPRINT_DESIGNS (six sprint designs) */ /* s29d: + trophySig (his own track's trophy design) */
+import { makeTrophy, trophyInfo, makeSprintTrophy, trophySig, sprintNo, SPRINT_DESIGNS } from './trophies.js?v=s31o'; /* s31d: + sprintNo / SPRINT_DESIGNS (six sprint designs) */ /* s29d: + trophySig (his own track's trophy design) */
 const F = window.F1D, $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const LSG = (k, d) => { try { return F.LS.get(k, d); } catch (e) { return d; } };
