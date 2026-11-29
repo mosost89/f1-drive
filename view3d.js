@@ -1,6 +1,6 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
 import * as THREE from './three.module.min.js?v=s32m';
-import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32r';
+import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32t';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
 import { gloveTexture, kit } from './helmet3d.js?v=s31d7';
@@ -11,7 +11,7 @@ const V = { ok: false, track: null, groundShown: 'grass' };
 V._pose = (T, c) => { c._poseF = -1; return carPose(T, c); }; V._dmPose = c => dmPose(c); /* s29s: test hook (elevation checker) */
 window.View3D = V; V.camRef = () => camera; V.wxO = () => ({ rainA, rainB, spray, drops: dropsEl }); /* s29q: test hook (wet visibility) */ V.ckTune = o => { if (o) { if (o.hz != null) CK_HZ = o.hz; if (o.wtop != null) CK_WTOP = o.wtop; if (o.ww != null) CK_WW = o.ww; if (o.knee != null) CK_KNEE = o.knee; if (o.cap != null) CK_CAP = o.cap; if (o.rise != null) CK_RISE = o.rise; if (o.rim != null) CK_RIM = o.rim; if (o.hoop != null) CK_HOOP = o.hoop; if (cockpitBits) cockpitBits.userData._lk = ''; } return { hz: CK_HZ, wtop: CK_WTOP, ww: CK_WW, knee: CK_KNEE, cap: CK_CAP, rise: CK_RISE }; }; /* s29q: test hook (cockpit layout tuning) */ V.ckU = () => cockpitBits && cockpitBits.userData; /* s29h: test hook (wheel dip / LEDs) */ /* s28k: test hook (camera stability checks) */
 let renderer, canvas, camGround, sceneG, sceneO, camera, sky, hills, grass, grassTex, satMesh = null, satKey = null;
-let trackGroup = null, objGroup = null, cars = new Map(), ghostCar = null, gantryLights = [], cockpitBits = null;
+let trackGroup = null, objGroup = null, cars = new Map(), ghostCar = null, gantryLights = [], cockpitBits = null, tcamBits = null;
 let HW = 8.6, prMax = 1.5, pr = 1.5, fpsT = 0, fpsN = 0, lastNow = 0;
 const SKY_TOP = new THREE.Color('#2f6fc0'), SKY_HOR = new THREE.Color('#cfe3f2');
 const FOG = new THREE.Color('#c4dbec');
@@ -144,7 +144,7 @@ V.setTrack = function (G, halfW) {
   HW = halfW; puffs = []; const T = G.T; V.track = T; V.def = G.def;
   disposeGroup(trackGroup); disposeGroup(objGroup);
   cars.forEach(c => { if (c.userData.shadow) disposeGroup(c.userData.shadow); disposeGroup(c); }); cars.clear();
-  if (cockpitBits) { disposeGroup(cockpitBits); cockpitBits = null; } if (ghostCar) { disposeGroup(ghostCar); ghostCar = null; }
+  if (cockpitBits) { disposeGroup(cockpitBits); cockpitBits = null; } if (tcamBits) { disposeGroup(tcamBits); tcamBits = null; } if (ghostCar) { disposeGroup(ghostCar); ghostCar = null; }
   if (V.decor) { disposeGroup(V.decor); V.decor = null; }
   if (satMesh) { disposeGroup(satMesh); satMesh = null; satKey = null; }
   trackGroup = new THREE.Group(); objGroup = new THREE.Group(); sceneG.add(trackGroup); sceneO.add(objGroup);
@@ -159,7 +159,7 @@ V.setTrack = function (G, halfW) {
   if (V.chGhost) { disposeGroup(V.chGhost); V.chGhost = null; }
   if (G.chal) { const ch = G.chal, tm = window.F1D.teamById(ch.tm); V.chGhost = makeCarMesh(tm, String(ch.n || ch.code || '').toUpperCase().slice(0, 8), 0.42, ch.code, ch.isMe ? { isMe: true, num: ch.num, helmet: ch.hel, driver: ch.n, code: ch.code } : { realCode: ch.code }); V.chGhost.visible = false; objGroup.add(V.chGhost); } // s23: the challenger's car, his livery + name tag
   buildStartGantry(T);
-  cockpitBits = buildCockpit(G.team); camera.add(cockpitBits);
+  cockpitBits = buildCockpit(G.team); camera.add(cockpitBits); tcamBits = buildCockpit(G.team); tcamBits.visible = false; sceneO.add(tcamBits); /* s32s: the T-cam interior is a second copy of the cockpit view's own bits (halo, wheel, hands, mirrors), the cockpit view itself is untouched */
   if (V.clCk) { camera.remove(V.clCk); V.clCk = null; } { const pc = G.player && G.player.classic; if (pc) { try { V.clCk = makeClassicCockpit(pc); V.clCk.visible = false; V.clCk.userData._lk = ''; camera.add(V.clCk); } catch (e) { console.warn('classic cockpit', e); V.clCk = null; } } } /* s30p: a classic car's own cockpit (classic3d makeClassicCockpit), cached per car */
   V.decor = null; // scenery built when we know the ground
   V.smooth = null;
@@ -1309,7 +1309,7 @@ function wetReflPass(G, P, mode) { const w = G.wxVis, T = G.T;
   const sv = []; sceneG.children.forEach(o => { sv.push(o.visible); o.visible = o === sky || o === hills; });
   if (!WR.flat || WR.flatD !== V.decor) { WR.flatD = V.decor; WR.flat = []; if (V.decor) V.decor.traverse(o => { if ((o.isMesh || o.isPoints) && (/pit|Shadow|Deck|Paint/i.test(o.name || '') || (o.isMesh && o.renderOrder > 0 && o.renderOrder < 3))) WR.flat.push(o); }); } /* flat paint / shadows / decks never show in the water */
   const far = []; cars.forEach((m, c) => { if (m.visible && (c.x - WR.c.x) ** 2 + (c.y - WR.c.z) ** 2 > 14400) far.push(m); }); /* only the cars within 120 m */
-  const hide = [RL.mesh, rainA, rainB, spray, pudGroup, cockpitBits, S23E.streak, S23E.sparks, ghostCar, V.chGhost].concat(reflPool.map(r => r && r.grp), WR.flat, far), hv = hide.map(o => o ? o.visible : false); hide.forEach(o => { if (o) o.visible = false; });
+  const hide = [RL.mesh, rainA, rainB, spray, pudGroup, cockpitBits, tcamBits, S23E.streak, S23E.sparks, ghostCar, V.chGhost].concat(reflPool.map(r => r && r.grp), WR.flat, far), hv = hide.map(o => o ? o.visible : false); hide.forEach(o => { if (o) o.visible = false; });
   const fogN = sceneG.fog.near, fogF = sceneG.fog.far; sceneG.fog.near *= 0.6; sceneG.fog.far *= 0.6;
   renderer.setRenderTarget(WR.rt); renderer.setClearColor(sceneG.fog.color, 1); renderer.clear(); renderer.render(sceneG, vc); renderer.render(sceneO, vc); renderer.setRenderTarget(null);
   sceneG.fog.near = fogN; sceneG.fog.far = fogF; sceneG.children.forEach((o, k) => { o.visible = sv[k]; }); hide.forEach((o, k) => { if (o) o.visible = hv[k]; }); }
@@ -1791,25 +1791,24 @@ V.render = function (G, mode, ground) {
   let dh = P.h - S.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
   const pm = cars.get(P);
   if (pm && pm.userData.tcamPiece) pm.userData.tcamPiece.visible = mode !== 'tcam'; // s32g: hide the yellow/black camera housing only from the T-cam driver's view
+  if (tcamBits) tcamBits.visible = false;
+  if (pm && pm.userData.helmetDet) { const H = pm.userData.helmetDet; if (!H._b) H._b = H.position.clone(); H.position.copy(H._b); if (mode === 'tcam') { H.position.x -= 0.16; H.position.y -= 0.14; } } /* s32s: T-cam only, the helmet sits lower and further back, restored every frame for the other views */
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32n: genuine roll-hoop T-cam perspective — lens just behind/above the driver's helmet, looking forward over the cockpit. The external T-shaped housing stays hidden from this camera. */
-    camera.position.set(P.x - fx * 0.55, 1.23, P.y - fy * 0.55);
-    camera.fov = 66 + spd * 0.025;
-    /* s32r: lower the roll-hoop camera and pitch it down over the driver's shoulders so the helmet, both arms and the real steering wheel sit in the lower frame while the circuit remains visible ahead. */
-    tmpV.set(P.x + fx * 12, -1.45, P.y + fy * 12); camera.lookAt(tmpV);
-    if (pm) {
-      pm.userData.helmet.visible = true;
-      if (pm.userData.sw3) {
-        pm.userData.sw3.visible = true;
-        const kmh = Math.abs(spd) * 3.6, lock = (95 - 55 * Math.max(0, Math.min(1, (kmh - 90) / 210))) * Math.PI / 180;
-        const target = -(P.steer || 0) * lock * 0.72;
-        pm.userData.sw3.rotation.x += (target - pm.userData.sw3.rotation.x) * Math.min(1, dt * 14);
-      }
-    }
-    /* s32o: T-cam is an external world camera. Never attach the screen-space cockpit wheel overlay to it; that overlay belongs only to cockpit mode. */
-    cockpitBits.visible = false; camera.near = 0.12;
+    /* s32s: T-cam = the cockpit view's own eye, lens and overlay (a second copy of its halo, wheel, hands and mirrors), the eye 8 cm higher; the cockpit view code is not touched */
+    /* s32s: the cockpit overlay copy now sits in the world where the cockpit eye is (a virtual cockpit camera places it); the real T-cam lens is up and behind the helmet looking forward and down over it */
+    const ey = CK_EYE + 0.42, ckx = -0.35;
+    { const asp = camera.aspect || 2, hf = (CK_HFOV + Math.min(2, spd * 0.04)) * Math.PI / 360, vf = Math.max(38, Math.min(72, 2 * Math.atan(Math.tan(hf) / asp) * 180 / Math.PI)); camera.fov = vf;
+      const vc = V._tvc || (V._tvc = new THREE.PerspectiveCamera(vf, asp, 0.2, 10)); vc.fov = vf; vc.aspect = asp; vc.position.set(P.x + fx * 0.49, CK_EYE, P.y + fy * 0.49); tmpV.set(P.x + fx * 30, CK_EYE - 30 * (1 - 2 * CK_HZ) * Math.tan(vf * Math.PI / 360), P.y + fy * 30); vc.lookAt(tmpV); vc.updateMatrixWorld(); tcamBits.position.copy(vc.position); tcamBits.position.y += 0.02 + zAt(T, P); tcamBits.quaternion.copy(vc.quaternion); }
+    camera.position.set(P.x + fx * ckx, ey, P.y + fy * ckx);
+    tmpV.set(P.x + fx * 30, ey - 30 * (1 - 2 * 0.30) * Math.tan(camera.fov * Math.PI / 360), P.y + fy * 30); camera.lookAt(tmpV);
+    if (pm) { pm.userData.helmet.visible = true; pm.userData.halo.visible = false; pm.userData.pillar.visible = false; if (pm.userData.sw3) pm.userData.sw3.visible = false; }
+    ckLayout(tcamBits.userData, false, camera.fov, camera.aspect || 2); tcamBits.userData.rl.visible = false; { const W = tcamBits.userData.tilt, k = W._tk || (W._tk = {}); if (k.l !== tcamBits.userData._lk) { k.l = tcamBits.userData._lk; k.y = W.position.y; } W.rotation.x = 0.06; W.position.y = k.y - 0.3; } /* upright wheel, sunk into the tub */ /* the cockpit's frame-filling plane is only for the eye-level view */
+    tcamBits.userData.halo.visible = true; tcamBits.visible = !(pm && pm.userData.classic);
+    { const keep = cockpitBits; cockpitBits = tcamBits; try { updateCockpit(G, P, spd, dt); } finally { cockpitBits = keep; } }
+    tcamBits.userData.wheel.position.set(0, -(tcamBits.userData.dip || 0), 0);
+    cockpitBits.visible = false; camera.near = 0.22;
   } else if (mode === 'cockpit') {
     S.h = P.h;
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
@@ -1969,6 +1968,18 @@ V.render = function (G, mode, ground) {
       if (V.mirF % 3 === 1) { const P2 = G.player, bx = Math.cos(P2.h), by = Math.sin(P2.h), h0 = zAt(T, P2);
         V.mirCam.position.set(P2.x - bx * 0.6, h0 + 1.12, P2.y - by * 0.6); tmpV.set(P2.x - bx * 40, h0 + 0.4, P2.y - by * 40); V.mirCam.lookAt(tmpV); V.mirCam.updateMatrixWorld();
         const cbV = cockpitBits.visible; cockpitBits.visible = false; if (ckM) ckM.visible = false; renderer.setRenderTarget(V.mirRT); renderer.clear(); renderer.render(sceneG, V.mirCam); renderer.render(sceneO, V.mirCam); renderer.setRenderTarget(null); cockpitBits.visible = cbV; if (ckM) ckM.visible = true; } } /* s30v: restores what was shown (a classic has no 2026 cockpit bits) */
+    else if (U.mirMap !== U.mirTex) { U.mirMap = U.mirTex; U.mirrors.forEach(m => { m.material.map = U.mirTex; m.material.needsUpdate = true; }); }
+  }
+  if (mode === 'tcam' && tcamBits && tcamBits.visible) { /* s32s: the T-cam copy of the cockpit's rear-view glass and layout */
+    ckLayout(tcamBits.userData, false, camera.fov, camera.aspect || 2);
+    const U = tcamBits.userData, okPerf = (V.fps == null ? !!V.mirTest : V.fps >= 40) && !V.noMirrors;
+    if (okPerf) { if (!V.mirRT) { V.mirRT = new THREE.WebGLRenderTarget(432, 60); V.mirRT.texture.colorSpace = THREE.SRGBColorSpace; V.mirCam = new THREE.PerspectiveCamera(17, 7.2, 2.4, 320); }
+      if (!U._uvF) { U._uvF = 1; if (!U.classic) U.mirrors.forEach(m => { const g = m.geometry, uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) { const u = uv.getX(q); uv.setX(q, m.userData.side < 0 ? 1 - u * 0.5 : 0.5 - u * 0.5); } uv.needsUpdate = true; }); }
+      if (U.mirMap !== V.mirRT.texture) { U.mirMap = V.mirRT.texture; U.mirrors.forEach(m => { m.material.map = V.mirRT.texture; m.material.needsUpdate = true; }); }
+      V.mirF = (V.mirF || 0) + 1;
+      if (V.mirF % 3 === 1) { const P2 = G.player, bx = Math.cos(P2.h), by = Math.sin(P2.h), h0 = zAt(T, P2);
+        V.mirCam.position.set(P2.x - bx * 0.6, h0 + 1.12, P2.y - by * 0.6); tmpV.set(P2.x - bx * 40, h0 + 0.4, P2.y - by * 40); V.mirCam.lookAt(tmpV); V.mirCam.updateMatrixWorld();
+        const tv = tcamBits.visible; tcamBits.visible = false; renderer.setRenderTarget(V.mirRT); renderer.clear(); renderer.render(sceneG, V.mirCam); renderer.render(sceneO, V.mirCam); renderer.setRenderTarget(null); tcamBits.visible = tv; } }
     else if (U.mirMap !== U.mirTex) { U.mirMap = U.mirTex; U.mirrors.forEach(m => { m.material.map = U.mirTex; m.material.needsUpdate = true; }); }
   }
   // adaptive resolution: drop pixel ratio if a phone can't keep up
