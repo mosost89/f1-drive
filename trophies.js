@@ -2,7 +2,7 @@
 // F1 Drive — s21f: the real podium trophy of every Grand Prix in the game (research: 2025/2026 designs from formula1.com, organisers, makers, Wikipedia;
 // see TROPHY_INFO for each one's year, look and how sure we are). P2 and P3 are the same design, smaller — unless the real ones differ (noted per track).
 // Shared by the podium and the trophy room. Everything is built from a few lathes / extrusions / tubes; repeated parts are merged so a trophy stays a few draw calls.
-import * as THREE from './three.module.min.js?v=s31o';
+import * as THREE from './three.module.min.js?v=s31p';
 const V2 = (x, y) => new THREE.Vector2(x, y), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 function tex(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 // a soft studio reflection for the metals (no HDR file to load)
