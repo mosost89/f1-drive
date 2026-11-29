@@ -99,7 +99,7 @@ const WE = window.Weekend = {
   // ---------- qualifying / sprint qualifying done ----------
   afterQuali(grid, isSq, qw) { const w = this.w; if (!w || (qw && qw.def !== w.def)) return false;
     const st = this.stage(); if (isSq && st !== 'sq' || !isSq && st !== 'q') return false;
-    if (isSq) w.sqGrid = grid; else w.grid = grid; this.next(); return true; },
+    if (isSq) w.sqGrid = grid; else { const C = window.Career; w.grid = C && C.applyGridPenalties && w.ctx && w.ctx.career ? C.applyGridPenalties(grid, w.ctx) : grid; } this.next(); return true; },
   skipSprint() { const w = this.w; if (!w) return; $('#poleOv').classList.remove('on'); if (this.stage() === 'sq') { w.sqGrid = QG().grid(); w.k++; }
     // simulated sprint: the SQ order, shuffled a little by pace and luck, no DNFs
     const gr0 = QG().gridRows ? QG().gridRows() : [], order = gr0.map(r => r.f), plK = new Set(gr0.filter(r => r.pl).map(r => r.f)), ref = this.refLap(); /* s29j: a pit-lane starter starts behind the whole field */
