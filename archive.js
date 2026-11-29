@@ -312,7 +312,7 @@ document.querySelectorAll('#axTabs button').forEach(b => b.addEventListener('cli
 let trP = null, trE0 = null; /* s27a: the trophy room screen opens on the tap itself (the 3D shelves fill in when loaded), and a failed load says so instead of doing nothing */
 A.trophyRoom = () => { const em = $('#trEmpty'); if (em && trE0 == null) trE0 = em.innerHTML; if (em) em.innerHTML = trE0;
   if (!trP) { try { F.show('troom'); } catch (e) {} }
-  return (trP || (trP = import('./troom.js' + window.F1D_VQ()))).then(m => m.open()).catch(e => { console.warn('trophy room', e); trP = null; if (em) { em.hidden = false; em.innerHTML = 'The trophy room could not load. Go back and tap Trophies again.'; } }); };
+  return (trP || (trP = import('./troom.js' + window.F1D_VQ()))).then(m => { m.open(); return m; }).catch(e => { console.warn('trophy room load/open failed', e); trP = null; if (em) { const msg = e && (e.message || e.name) ? String(e.message || e.name).slice(0, 180) : 'Unknown error'; em.hidden = false; em.innerHTML = 'Trophy Room error: ' + esc(msg); } }); };
 { const b = $('#trBtn'); if (b) b.addEventListener('click', () => A.trophyRoom()); const c = $('#trAx'); if (c) c.addEventListener('click', () => A.open('stats')); }
 
 // ---------- backup code ----------
