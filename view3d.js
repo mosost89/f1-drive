@@ -1,5 +1,5 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
-import * as THREE from './three.module.min.js?v=s32j';
+import * as THREE from './three.module.min.js?v=s32k';
 import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s31d7';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
@@ -1794,10 +1794,10 @@ V.render = function (G, mode, ground) {
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32j: T-cam is directly above the driver's head/airbox, slightly behind the helmet and looking forward over the car. */
-    camera.position.set(P.x - fx * 0.12, 2.05, P.y - fy * 0.12);
-    camera.fov = 64 + spd * 0.04;
-    tmpV.set(P.x + fx * 36, 1.18, P.y + fy * 36); camera.lookAt(tmpV);
+    /* s32k: overhead driver camera. Put the lens directly over the driver's helmet, high enough to see the cockpit and front half of the car; aim down and forward rather than along the nose at wing level. */
+    camera.position.set(P.x + fx * 0.27, 3.2, P.y + fy * 0.27);
+    camera.fov = 70 + spd * 0.025;
+    tmpV.set(P.x + fx * 4.8, 0.35, P.y + fy * 4.8); camera.lookAt(tmpV);
     if (pm) { pm.userData.helmet.visible = false; if (pm.userData.sw3) pm.userData.sw3.visible = false; }
     cockpitBits.visible = false; camera.near = 0.12;
   } else if (mode === 'cockpit') {
