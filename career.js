@@ -134,11 +134,38 @@ function catchUp(k) { const c = season(); if (!k || !c || !Array.isArray(c.resul
   if (!k.spv) { k.spv = SPR_V; ch = true; }
   if (ch) save(k); return ch; }
 function sEarn(k, v) { const o = k.owner; if (o.sy !== k.year) { o.sy = k.year; o.sEarn = 0; o.sRaces = 0; } o.sEarn = Math.round(((o.sEarn || 0) + v) * 10) / 10; }
+/* s32a: season-long form and paddock rivalries. Results feed the next simulated weekend; form rises after beating the car's expected result and fades back toward neutral. */
+function updateForm(k, res) {
+  k.form = k.form || {};
+  res.forEach(x => {
+    if (!x || !x.key || (x.key === 'ME' && !k.me)) return;
+    const expected = 2 * tierRank(k, x.team) - 0.5;
+    const delta = x.pos ? clamp((expected - x.pos) * 0.00016, -0.00045, 0.00045) : -0.00035;
+    k.form[x.key] = Math.round(clamp((k.form[x.key] || 0) * 0.72 + delta, -0.0012, 0.0012) * 1e6) / 1e6;
+  });
+}
+function recordPaddockDuels(k, res, round, nm) {
+  k.rivalries = k.rivalries || {};
+  const by = {};
+  res.forEach(x => { if (x && x.team && x.pos) (by[x.team] = by[x.team] || []).push(x); });
+  Object.keys(by).forEach(team => {
+    const pair = by[team].sort((a, b) => a.pos - b.pos);
+    if (pair.length < 2) return;
+    const a = pair[0], b = pair[1], gap = b.pos - a.pos, old = k.rivalries[team] || {};
+    const changed = old.leader && old.leader !== a.key, close = gap <= 2;
+    k.rivalries[team] = { leader: a.key, streak: old.leader === a.key ? (old.streak || 0) + 1 : 1, battles: (old.battles || 0) + (close ? 1 : 0), lastRound: round };
+    if (close || changed) {
+      const tn = teamName(k, team), an = a.name || a.key, bn = b.name || b.key;
+      k.news.unshift(changed ? `⚔️ ${tn}: ${an} takes the teammate battle from ${bn} at ${nm}.` :
+        `⚔️ ${tn} teammate fight at ${nm}: ${an} P${a.pos} vs ${bn} P${b.pos}.`);
+    }
+  });
+}
 function process(k, c) {
   if (!c) return; const mk = myKey(c), mate = mateCode(k), SO = sprOpen(k, c), late = !k.spv;
   for (let r = k.proc || 0; r < c.results.length; r++) {
     SO.filter(s => s.round <= r + 1).forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: the sprint of a weekend counts before its Grand Prix */
-    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : '';
+    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm);
     if (k.mode === 'owner') { const P = ownPay(k, res); k.owner.budget = Math.round((k.owner.budget + P.tot) * 10) / 10; k.owner.last = Object.assign({ nm, round: r + 1 }, P); k.owner.earned = Math.round(((k.owner.earned || 0) + P.tot) * 10) / 10; sEarn(k, P.tot); k.owner.sRaces = (k.owner.sRaces || 0) + 1; k.owner.dev = Math.round(((k.owner.dev || 0) + devStep(k)) * 1e5) / 1e5; /* s25d: sponsors pay every race (the player: "I didn't score points in any race yet… I'll never make money") */
         k.owner.pv = PAY_V; k.news.unshift(`💰 ${nm}: +${money1(P.tot)} · sponsors ${money1(P.sp)}, prize ${money1(P.prize)} (${P.pos.join(', ')}) · budget ${money1(k.owner.budget)}`); /* s29u */
       const best = res.filter(x => x.team === OWN_ID && x.pos).sort((a, b) => a.pos - b.pos)[0], e = expPos(k, OWN_ID); if (best) k.rep = clamp(k.rep + (e - best.pos) * 0.35 + (best.pos <= 10 ? 1.5 : 0) + (best.pos <= 3 ? 3 : 0), 0, 100);
@@ -265,7 +292,8 @@ function simOrder(k, entries, def, quali, sprint) {
   return entries.map(e => { const d = drv(e.code) || {}, cons = (e.me ? (k.me || {}).ovr : d.consistency) || 75;
     const sig = (quali ? 0.0026 : 0.0036) * (1.3 - cons / 200), g = F.paceGap(e.me ? '__ME' : e.code, e.team, def, quali);
     const rel = F.RELIAB[e.team] || 1.6, pDnf = quali ? 0 : (0.035 * rel / 1.57 + 0.018) * (sprint ? 0.4 : 1);
-    return Object.assign({}, e, { sc: g + gauss() * sig + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); })
+    const form = k.form && k.form[e.code] || 0;
+    return Object.assign({}, e, { sc: g - form + gauss() * sig + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); })
     .sort((a, b) => (a.dnf - b.dnf) || a.sc - b.sc);
 }
 function simRound(k, c) {
@@ -323,7 +351,7 @@ function regen(k) { /* a new (fictional) junior, so the ladder never runs dry */
   d.ovr = DB.ovrOf(d); d.salary = DB.salaryOf(d.ovr); k.regens.push(Object.assign({}, d)); DB.LIST.push(d); DB.BY[code] = d; return d;
 }
 function nextSeason(k) {
-  const news = []; k.year++; k.season++;
+  const news = []; k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
   if (k.mode === 'rookie' && k.accepted) { const a = k.accepted, s = mySeat(k), out = k.seats[a.team][a.di];
     k.seats[a.team][a.di] = 'ME'; if (s) k.seats[s.team][s.di] = out; k.team = a.team; k.seat = a.di; if (out) k.ct[out] = { until: k.year + 1, salary: (drv(out) || {}).salary || 1 };
     news.push(`You join ${teamName(k, a.team)} for ${k.year}. ${(drv(out) || {}).name || out} takes your old seat at ${s ? teamName(k, s.team) : ''}.`); k.accepted = null; }
