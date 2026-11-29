@@ -1799,7 +1799,8 @@ V.render = function (G, mode, ground) {
     camera.fov = 66 + spd * 0.025;
     tmpV.set(P.x + fx * 28, 1.08, P.y + fy * 28); camera.lookAt(tmpV);
     if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; }
-    cockpitBits.visible = true; updateCockpit(G, P, spd, dt); camera.near = 0.12;
+    /* s32o: T-cam is an external world camera. Never attach the screen-space cockpit wheel overlay to it; that overlay belongs only to cockpit mode. */
+    cockpitBits.visible = false; camera.near = 0.12;
   } else if (mode === 'cockpit') {
     S.h = P.h;
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
