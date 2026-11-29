@@ -1,6 +1,6 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
 import * as THREE from './three.module.min.js?v=s32m';
-import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s31d7';
+import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32q';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
 import { gloveTexture, kit } from './helmet3d.js?v=s31d7';
