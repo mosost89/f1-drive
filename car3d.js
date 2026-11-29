@@ -834,14 +834,14 @@ function buildBody(team, code, dIdx, tcC) {
   const MATTE = new Set([CARBON, DARK, TI, '#8a7a52', '#16161a', '#111', '#222']);
   const isM = e => !e[2].liv && MATTE.has(e[1]);
   if (PHOTO_LIV.has(team.id) && !TOPHM.has(team.id)) P.hm = new Float32Array(HMW * HMH); /* s27c: photo tops */
-  const hiP = P.build(e => !isM(e)), hiM = P.build(e => isM(e), false);
+  const tcamGeo = P.build(e => !!e[2].sw), hiP = P.build(e => !isM(e) && !e[2].sw), hiM = P.build(e => isM(e), false);
   if (P.hm) { TOPHM.set(team.id, P.hm); P.hm = null; photoTop(TOPST.get(tkey(team)), TOPHM.get(team.id)); }
-  const midP = P.build(e => !isM(e) && !e[2].lvl), midM = P.build(e => isM(e) && !e[2].lvl, false);
+  const midP = P.build(e => !isM(e) && !e[2].lvl && !e[2].sw), midM = P.build(e => isM(e) && !e[2].lvl, false);
   const hideHi = H.build(), hideMid = H.build(e => !e[2].lvl);
   const fpv = [warpX(RW.flapX), RW.flapY], fwpv = [warpX(FW.pv[0]), FW.pv[1]]; // flap pivots (real x)
   const flap = F.build(null, true, fpv), fflap = FF.build(null, true, fwpv), fflapM = FF.build(e => !e[2].lvl, true, fwpv);
   P.dispose(); H.dispose(); F.dispose(); FF.dispose();
-  return { hiP, hiM, midP, midM, hideHi, hideMid, flap, fpv, fwpv, fflap, fflapM, SH };
+  return { hiP, hiM, tcamGeo, midP, midM, hideHi, hideMid, flap, fpv, fwpv, fflap, fflapM, SH };
 }
 function buildLow(team) { // far LOD: one mesh, vertex colours only (~250 triangles)
   const L = liveryFor(team), SH = shapeFor(team), P = new Parts();
@@ -1104,7 +1104,7 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
   const lod = new THREE.LOD(); inner.add(lod);
   const LG = lightsGeo(gs.SH), lightM = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: tr, opacity: alpha, depthWrite: !tr }); /* s29l: every light of the car in two small per-car meshes (one draw each): rear = the oval 2026 rain light (RIS), the endplate LED strips, the ERS status light; lat = the amber lateral safety lights on the mirrors */
   // hi
-  const hi = new THREE.Group(); hi.add(new THREE.Mesh(gs.hiP, M.paintHi)); hi.add(new THREE.Mesh(gs.hiM, M.matteHi));
+  const hi = new THREE.Group(); hi.add(new THREE.Mesh(gs.hiP, M.paintHi)); hi.add(new THREE.Mesh(gs.hiM, M.matteHi)); const tcamPiece = new THREE.Mesh(gs.tcamGeo, M.paintHi); hi.add(tcamPiece);
   const hide = new THREE.Mesh(gs.hideHi, M.paintHi); hi.add(hide);
   const SN = (typeof window !== 'undefined' && window.F1D && window.F1D.STW_NUM) || {}; /* s25: database drivers' numbers (grid editor / career) */
   const num = opts.num != null && opts.num !== '' ? opts.num : NUMBERS[code] != null ? NUMBERS[code] : SN[code] != null ? SN[code] : NUMBERS[(team.codes || [])[dIdx]]; /* s24a: a custom driver with no number keeps the seat's number */
@@ -1131,7 +1131,7 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
   if (opts.wheels) inner.add(wheelSet(opts.tyreCol || compoundColor(opts.compound != null ? opts.compound : (team.id.length + dIdx)), alpha, wheelCover(team)));
   // the brake light: view3d sets userData.brake.material.color; the flap: both LOD flaps follow the hi one
   g.userData.brake = bl1; g.userData.lights = { rear: LG.rear, lat: LG.lat, mat: lightM, k: {} }; g.userData.epPts = LG.epPts; g.userData.latPts = LG.latPts; g.userData.ersPt = LG.ersPt; setCarLights(g, LIGHT_IDLE); g.userData.flap = flap; g.userData.flapMid = flapM; g.userData.flapShut = RWs.shut; g.userData.flapOpen = RWs.open; g.userData.fwFlaps = [ffl, fflM]; g.userData.helmet = hide; g.userData.helmetMid = hideM;
-  g.userData.halo = new THREE.Object3D(); g.userData.pillar = new THREE.Object3D(); g.userData.lod = lod;
+  g.userData.tcamPiece = tcamPiece; g.userData.halo = new THREE.Object3D(); g.userData.pillar = new THREE.Object3D(); g.userData.lod = lod;
   g.userData.compound = compoundColor(opts.compound != null ? opts.compound : (team.id.length + dIdx));
   return g;
 }
