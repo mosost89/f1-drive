@@ -26,7 +26,7 @@ const WIDE_HW = 9.0;         // s16: the 'wide' option — an 18 m road everywhe
 const TRACK_W = { // s16: typical racing width (m) per the s16 track data table (f1-s16-track-data.json)
   'au-1953': 13, 'cn-2004': 14, 'jp-1962': 12, 'bh-2002': 15, 'sa-2021': 12, 'us-2022': 12.5, 'ca-1978': 11, 'mc-1929': 9, 'es-1991': 12.5, 'at-1969': 12.5, 'gb-1948': 15, 'be-1925': 11.5, 'hu-1986': 11, 'nl-1948': 11, 'it-1922': 11, 'es-2026': 12, 'az-2016': 12, 'sg-2008': 12, 'us-2012': 15, 'mx-1962': 12, 'br-1940': 12, 'us-2023': 13.5, 'qa-2004': 12, 'ae-2009': 14, 'it-1953': 12, 'my-1999': 17, 'tr-2005': 15, 'de-1932': 14, 'de-1927': 14, 'pt-2008': 14, 'fr-1969': 12, 'it-1914': 14, 'za-1961': 12, 'us-1956': 11.6, 'ar-1952': 12, 'br-1977': 13, 'fr-1960': 13, 'pt-1972': 13, 'ru-2014': 15, 'us-1909': 14,
   'in-2011': 16, 'kr-2010': 15, 'jp-1965': 15, 'gb-1931': 11, 'es-1985': 12, 'ca-1961': 11, 'jp-1990': 12, 'se-1968': 12, 'fr-1972': 10, 'de-1994': 12, 'il-2026': 12,
-  'us-1975': 12, 'au-1985': 12, 'us-1982': 12, 'fr-1926': 11, 'be-1963': 12, 'es-1967': 12, 'us-1981': 13, 'us-1989': 12, 'es-1933': 11, 'be-1971': 12, 'ca-1964': 12, 'ma-1957': 11, 'pt-1950': 11, 'fr-1950': 11, 'it-1924': 11, 'us-1957': 12, 'at-1957': 14, 'us-1984': 12, 'es-1946': 12, 'th-2028': 12, 'sa-2028': 18, 'rw-2030': 12, /* s31g: Qiddiya + Rwanda concepts (modern Grade 1 widths) */
+  'us-1975': 12, 'au-1985': 12, 'us-1982': 12, 'fr-1926': 11, 'be-1963': 12, 'es-1967': 12, 'us-1981': 13, 'us-1989': 12, 'es-1933': 11, 'be-1971': 12, 'ca-1964': 12, 'ma-1957': 11, 'pt-1950': 11, 'fr-1950': 11, 'it-1924': 11, 'us-1957': 12, 'at-1957': 14, 'us-1984': 12, 'es-1946': 12, 'th-2028': 12, 'sa-2028': 28, 'rw-2030': 12, /* s31g: Qiddiya + Rwanda concepts (modern Grade 1 widths) */
   'es-2008': 13, 'fr-1965': 12, 'us-1950': 14, 'fr-1958': 11, 'za-1959': 12, 'gb-1954': 12, 'de-1921': 14, 'gb-1926': 11, 'ch-1931': 11, 'pt-1954': 11 }; /* s30i: batch 1-3 */ /* s30a: the ten added classics */ /* s30b: Tel Aviv concept, street-tight but raceable */
 function widthFor(def) { // s16: the real track width in metres (half of it), from the s16 track data table
   if (def && def.cust && +def.cust.w) { const hw = clamp(+def.cust.w, 9, 20) / 2; return state.width === 'wide' ? Math.max(WIDE_HW, hw) : hw; } /* s28g: the width he picked in CUSTOMIZE */
@@ -843,7 +843,7 @@ const PIT_TRACK = { // s16: every circuit's pit at its real place and size (sign
   'at-1957': { side: -1, E0: -200, noShift: 1 },
   'us-1984': { side: -1, E0: -200, noShift: 1 },
   'es-1946': { side: -1, E0: -200, noShift: 1 },
-  'th-2028': { side: 1, E0: -200, noShift: 1 }, 'sa-2028': { side: 1, E0: -200, noShift: 1 }, 'rw-2030': { side: 1, E0: -200, noShift: 1 }, /* s31g */
+  'th-2028': { side: 1, E0: -200, noShift: 1 }, 'sa-2028': { side: 1, E0: -200, E1: -150, X0: 60, XM: 60, X1: 120, G0: -137, G1: -3, B0: -125, BS: 11, lane: 10, box: 12.5, half: 3.6, fast: 8, vlim: 80/3.6, noShift: 1 }, 'rw-2030': { side: 1, E0: -200, noShift: 1 }, /* s31g */
   /* s30i batch 2 */
   'es-2008': { side: 1, E0: -200, noShift: 1 },
   'fr-1965': { side: -1, E0: -200, noShift: 1 },
