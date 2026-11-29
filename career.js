@@ -464,11 +464,12 @@ ${numRow(k)}
     <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
   </div>
   <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
-  bindHome(); bindCommon(k, c);
+  bindHome(); bindCommon(k, c); bindDiff(); /* s32x: the driver-career AI select had no handler (only the owner screen bound it), so Pro flipped back */
 }
 /* s25e: Seats (team owner): step out of the car and hire two drivers, run the team as the boss (no car of his on track: the weekends are simmed), or put himself back
    in a seat later, replacing a hired driver who goes back to the free agents. Only between race weekends. */
 function midWeekend(c) { return !!(c && c.wk && c.wk.i === c.i && !c.over); }
+function bindDiff() { const dsel = $('#caDiff'); if (dsel) dsel.onchange = () => { if (midWeekend(season())) { alert('Finish or sim this race weekend first, then change the AI level.'); draw(); return; } const v = dsel.value, kk = load(), cc = season(); kk.settings = Object.assign({}, kk.settings || {}, { diff: v }); save(kk); if (cc && !cc.over) { cc.diff = v; saveSeason(cc); } draw(); }; }
 function bindSeats() {
   const busy = () => { const c = season(); if (midWeekend(c)) { alert('Finish or sim this race weekend first, then change seats.'); return true; } return false; };
   body().querySelectorAll('[data-out]').forEach(b => b.onclick = () => { if (busy()) return; const kk = load(), i = +b.dataset.out; if (kk.seats[OWN_ID][i] !== 'ME') return;

@@ -401,6 +401,7 @@ function buildTrack(def) {
     const cu = def.cust; T.cust = cu; T.ro = Array.isArray(cu.ro) ? [cu.ro[0] || 'auto', cu.ro[1] || 'auto'] : null; T.kerbOff = cu.kerb === 'off'; T.sausage = cu.kerb === 'sausage'; T.po = cu.wl === 'pit'; /* s29y */
     if (T.kerbOff) { T.kerbL = new Path2D(); T.kerbR = new Path2D(); }
     T.drs = Array.isArray(cu.drs) ? cu.drs.slice(0, 3).map(z => [((Math.round(z[0] * N) % N) + N) % N, ((Math.round(z[1] * N) % N) + N) % N]) : null; if (T.drs && !T.drs.length) T.drs = null; }
+  if (def.id === 'sa-2028' && !T.drs) { const F = [[668, 822], [1301, 1496], [2905, 3351]]; T.drs = F.map(z => [Math.round(z[0] / 3041 * N) % N, Math.round(z[1] / 3041 * N) % N]); } /* s32w: Qiddiya has 3 DRS zones on the official map (the main straight, the long diagonal, the right-hand straight), the auto-derive found 5 */
   buildElev(T, def);
   return T;
 }
