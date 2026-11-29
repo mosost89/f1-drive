@@ -1793,8 +1793,8 @@ V.render = function (G, mode, ground) {
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32e: T-cam sits just behind the roll-hoop camera housing, not inside its silhouette; the slightly higher, rearward eye keeps the driver's helmet visible and clears the road ahead. */
-    camera.position.set(P.x - fx * 0.72, 1.42, P.y - fy * 0.72);
+    /* s32f: T-cam eye moved ahead of the yellow/black roll-hoop housing so the housing sits behind the lens and cannot block the forward view. */
+    camera.position.set(P.x + fx * 0.08, 1.48, P.y + fy * 0.08);
     camera.fov = 66 + spd * 0.045;
     tmpV.set(P.x + fx * 30, 0.78, P.y + fy * 30); camera.lookAt(tmpV);
     if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; }
