@@ -1117,7 +1117,7 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x777d85, metalness: 0.72, roughness: 0.34 });
   const gloveMat = new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.92 });
   const suitMat = new THREE.MeshStandardMaterial({ color: L.pod || '#17191d', roughness: 0.94 });
-  const wheel = new THREE.Group(); wheel.position.set(warpX(0.57), 0.635, 0); sw3.add(wheel);
+  const wheel = new THREE.Group(); wheel.position.set(warpX(0.57), 0.96, 0); sw3.add(wheel);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.016, 8, 28), wheelMat); rim.rotation.y = Math.PI / 2; wheel.add(rim);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.045, 12), metalMat); hub.rotation.z = Math.PI / 2; wheel.add(hub);
   for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) {
@@ -1131,7 +1131,7 @@ export function makeDetailedCar(team, code, dIdx, alpha, opts = {}) {
     mesh.position.copy(A).add(B).multiplyScalar(0.5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()); sw3.add(mesh); return mesh;
   };
   for (const side of [-1, 1]) {
-    const shoulder = [warpX(0.20), 0.755, side * 0.155], elbow = [warpX(0.43), 0.735, side * 0.19], hand = [warpX(0.57), 0.715, side * 0.118];
+    const shoulder = [warpX(0.20), 0.985, side * 0.155], elbow = [warpX(0.43), 0.975, side * 0.19], hand = [warpX(0.57), 0.96, side * 0.118];
     armSegment(shoulder, elbow, 0.043, suitMat); armSegment(elbow, hand, 0.038, suitMat);
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), gloveMat); glove.position.set(...hand); glove.scale.set(0.78, 0.82, 1.12); sw3.add(glove);
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.043, 0.055, 8), gripMat); cuff.position.set((elbow[0]+hand[0])*0.5, (elbow[1]+hand[1])*0.5, (elbow[2]+hand[2])*0.5); cuff.rotation.z = Math.PI/2; sw3.add(cuff);
