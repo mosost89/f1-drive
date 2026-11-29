@@ -1,6 +1,6 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
 import * as THREE from './three.module.min.js?v=s32m';
-import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32t';
+import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32u';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
 import { gloveTexture, kit } from './helmet3d.js?v=s31d7';
@@ -1798,7 +1798,7 @@ V.render = function (G, mode, ground) {
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
     /* s32s: T-cam = the cockpit view's own eye, lens and overlay (a second copy of its halo, wheel, hands and mirrors), the eye 8 cm higher; the cockpit view code is not touched */
     /* s32s: the cockpit overlay copy now sits in the world where the cockpit eye is (a virtual cockpit camera places it); the real T-cam lens is up and behind the helmet looking forward and down over it */
-    const ey = CK_EYE + 0.42, ckx = -0.35;
+    const ey = CK_EYE + 0.42, ckx = -0.6;
     { const asp = camera.aspect || 2, hf = (CK_HFOV + Math.min(2, spd * 0.04)) * Math.PI / 360, vf = Math.max(38, Math.min(72, 2 * Math.atan(Math.tan(hf) / asp) * 180 / Math.PI)); camera.fov = vf;
       const vc = V._tvc || (V._tvc = new THREE.PerspectiveCamera(vf, asp, 0.2, 10)); vc.fov = vf; vc.aspect = asp; vc.position.set(P.x + fx * 0.49, CK_EYE, P.y + fy * 0.49); tmpV.set(P.x + fx * 30, CK_EYE - 30 * (1 - 2 * CK_HZ) * Math.tan(vf * Math.PI / 360), P.y + fy * 30); vc.lookAt(tmpV); vc.updateMatrixWorld(); tcamBits.position.copy(vc.position); tcamBits.position.y += 0.02 + zAt(T, P); tcamBits.quaternion.copy(vc.quaternion); }
     camera.position.set(P.x + fx * ckx, ey, P.y + fy * ckx);
@@ -1853,7 +1853,7 @@ V.render = function (G, mode, ground) {
     camera.position.set(S.cx, up, S.cy);
     camera.fov = farCam ? 62 + spd * 0.06 : classic ? 60 + spd * 0.09 : 66 + spd * 0.08;
     tmpV.set(P.x + fx * (farCam ? 30 : 26), farCam ? 0.5 : classic ? 1.2 : 0.95, P.y + fy * (farCam ? 30 : 26)); camera.lookAt(tmpV); /* s28z: far chase looks a little down: the car sits in the lower third */
-    if (pm) { pm.userData.helmet.visible = true; pm.userData.halo.visible = true; pm.userData.pillar.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; }
+    if (pm) { pm.userData.helmet.visible = true; pm.userData.halo.visible = true; pm.userData.pillar.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = false; /* s32u: the physical wheel is never shown outside the cockpit's own clr case */ }
     cockpitBits.visible = false;
     camera.near = 0.5;
     if (freeCam) { /* s31d6 FREE CAM: an orbit around his car at the chase distance; yaw / pitch relative to the car's (smoothed) heading, from G.fc (the drag), smoothed here;
@@ -1883,7 +1883,7 @@ V.render = function (G, mode, ground) {
   if (V.noFog) { sceneG.fog.near = 1e5; sceneG.fog.far = 2e5; } if (sky) sky.visible = !V.noFog; if (hills) hills.visible = !V.noFog; // test/aerial shots
   if (V.camOverride) { const o = V.camOverride, fx = Math.cos(P.h), fy = Math.sin(P.h), sx = -fy, sy = fx;
     camera.position.set(P.x + fx * o.f + sx * o.s, o.u, P.y + fy * o.f + sy * o.s); camera.fov = o.fov || 50; tmpV.set(P.x + fx * (o.lf || 0), o.lu || 0.6, P.y + fy * (o.lf || 0)); camera.lookAt(tmpV);
-    if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; } cockpitBits.visible = false; camera.near = 0.3; }
+    if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = false; /* s32u: the physical wheel is never shown outside the cockpit's own clr case */ } cockpitBits.visible = false; camera.near = 0.3; }
   V._cutOn = false; if (mode === 'cut' && G.cut && G.cut.c && G.cut.cam === 'tv' && G.cut.pos) { const c = G.cut.c, o = G.cut.pos; V._cutOn = true; /* s23f replay: a TV camera on the track side */
     const dz = V.track ? zAt(V.track, c) - zAt(V.track, P) : 0; camera.position.set(o.x, dz + o.h, o.y); camera.fov = o.fov || 34; tmpV.set(c.x, dz + (G.cut.pf ? 1.0 : 0.7), c.y); /* s30d: parc fermé shot: the three cars sit low in the frame, the boards clear of the banner */ /* the shared pass below adds his road height back */ camera.lookAt(tmpV); cockpitBits.visible = false; camera.near = 0.3; } else if (mode === 'cut' && G.cut && G.cut.c) { const c = G.cut.c, ct = (G.time || 0) - G.cut.t0, fx = Math.cos(c.h), fy = Math.sin(c.h), F = S23E.figs.get(c), sd = F ? -F.side : -1, sx = -fy * sd, sy = fx * sd; V._cutOn = true; /* the camera stands on the track side; he climbs out away from it */ // s23e: the shot of him climbing out
     const a = ct * 0.12, fb = -3.2 + Math.sin(a) * 2.5; camera.position.set(c.x + sx * 7.5 + fx * fb, 2.3 + Math.max(0, 2.5 - ct) * 0.6, c.y + sy * 7.5 + fy * fb); camera.fov = 48;
