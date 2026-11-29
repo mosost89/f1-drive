@@ -313,7 +313,7 @@ function selfCrosses(c) { const N = c.length; const X = c.map(p => p[0]), Y = c.
   return false; }
 // s16: a traced hairpin can come out tighter than the real one (OSM vertices + smoothing). Points whose local radius (over ±6 m) is under
 // the real corner's radius are eased towards their neighbours, in place (same sample count, so every index-based feature stays where it was).
-const TRACK_RMIN = {"au-1953": 22, "cn-2004": 18, "bh-2002": 20, "us-2022": 18, "es-1991": 28, "at-1969": 16, "gb-1948": 26, "be-1925": 20, "hu-1986": 26, "nl-1948": 20, "es-2026": 18, "us-2012": 18, "mx-1962": 18, "br-1940": 28, "us-2023": 22, "ae-2009": 16, "it-1953": 20, "my-1999": 22, "tr-2005": 22, "de-1932": 16, "de-1927": 22, "pt-2008": 20, "fr-1969": 22, "za-1961": 28};
+const TRACK_RMIN = {"au-1953": 22, "cn-2004": 18, "bh-2002": 20, "us-2022": 18, "es-1991": 28, "at-1969": 16, "gb-1948": 26, "be-1925": 20, "hu-1986": 26, "nl-1948": 20, "es-2026": 18, "us-2012": 18, "mx-1962": 18, "br-1940": 28, "us-2023": 22, "ae-2009": 16, "it-1953": 20, "my-1999": 22, "tr-2005": 22, "de-1932": 16, "de-1927": 22, "pt-2008": 20, "fr-1969": 22, "za-1961": 28, "sa-2028": 55}; // Qiddiya concept: open tight radii into smoother, faster corners
 function relaxTight(c, Rmin) {
   const n = c.length, k = 3; c = c.map(v => v.slice());
   const rad = (i) => { const a = c[(i - k + n) % n], b = c[i], d = c[(i + k) % n]; const A = Math.hypot(b[0] - a[0], b[1] - a[1]), B = Math.hypot(d[0] - b[0], d[1] - b[1]), C2 = Math.hypot(d[0] - a[0], d[1] - a[1]); const ar = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) / 2; return ar < 1e-9 ? 1e9 : A * B * C2 / (4 * ar); };
@@ -603,6 +603,7 @@ const smooth5 = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 1
 function addElevation(T) {
   const N = T.N, Z = new Float32Array(N), X = T.X, Y = T.Y, cross = [];
   const qiddiya = T.def && T.def.id === 'sa-2028';
+  if (qiddiya) { T.Z = Z; T.crossings = []; T.hasBridge = false; return; } // Qiddiya concept is a single-level circuit, not an accidental flyover
   const segX = (a, b, c, d) => { const r = [X[b] - X[a], Y[b] - Y[a]], s = [X[d] - X[c], Y[d] - Y[c]], den = r[0] * s[1] - r[1] * s[0]; if (Math.abs(den) < 1e-9) return false;
     // Qiddiya's near-parallel return lanes are close but do not form a real overpass.
     if (qiddiya && Math.abs(den) / (Math.hypot(...r) * Math.hypot(...s)) < 0.14) return false;
