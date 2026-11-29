@@ -1790,6 +1790,7 @@ V.render = function (G, mode, ground) {
   const S = V.smooth;
   let dh = P.h - S.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
   const pm = cars.get(P);
+  if (pm && pm.userData.tcamPiece) pm.userData.tcamPiece.visible = mode !== 'tcam'; // s32g: hide the yellow/black camera housing only from the T-cam driver's view
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
