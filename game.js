@@ -615,7 +615,7 @@ function addElevation(T) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = grid.get((gx + a) * 100003 + gy + b); if (!L) continue;
       for (const j of L) { if (j <= i + 143) continue; if (N - (j - i) < 143) continue; const j2 = (j + 1) % N; if (segX(i, i2, j, j2) && !cross.some(c => Math.abs(c[0] - i) < 71 && Math.abs(c[1] - j) < 71)) cross.push([i, j]); } }
   }
-  const H = 6.5, L0 = Math.round(16 / T.step), rampM = qiddiya ? 160 : 220, L = L0 + Math.round(rampM / T.step); // s31i: Qiddiya uses a shorter 160 m transition (4.1% max grade) so only the crossing is elevated, not a long bridge-like section
+  const H = 6.5, L0 = Math.round(16 / T.step), L = L0 + Math.round(220 / T.step); // s18: 6.5 m clearance, a 32 m flat deck and 220 m C2-smooth ramps (≤5.5 % grade, no kink at either end)
   cross.forEach(([i, j]) => { for (let k = -L; k <= L; k++) { const a = Math.abs(k), t = a <= L0 ? 1 : 1 - (a - L0) / (L - L0), idx = (j + k + N) % N; Z[idx] = Math.max(Z[idx], H * smooth5(t)); } });
   T.Z = Z; T.crossings = cross; T.hasBridge = cross.length > 0;
 }
