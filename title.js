@@ -1,9 +1,9 @@
 /* F1 Drive s28f: the WORLD CHAMPION celebration. Shown after the Grand Prix that clinches the drivers' title (or the final round), and a smaller version for P2 / P3
    in the final standings. A title card with his name, number and flag, the team radio, fireworks and gold confetti, then the FIA gala stage where he lifts the
    real World Championship trophy (trophies.js 'wdc'). Tap to skip. Light on purpose: one scene, canvas textures, two particle systems. */
-import * as THREE from './three.module.min.js?v=s31d7';
-import { makeTrophy } from './trophies.js?v=s31d7';
-import { driverFigure } from './podium.js?v=s31d7';
+import * as THREE from './three.module.min.js?v=s31p';
+import { makeTrophy } from './trophies.js?v=s31p';
+import { driverFigure } from './podium.js?v=s31p';
 
 const DUR = 12.5;
 const ENG = { mclaren: 'Will', ferrari: 'Bryan', redbull: 'GP', mercedes: 'Marcus', aston: 'Andrew', alpine: 'Stuart', williams: 'Gaetan', rb: 'Pierre', haas: 'Laura', audi: 'Steve', cadillac: 'Gary' };
