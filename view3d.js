@@ -1794,12 +1794,12 @@ V.render = function (G, mode, ground) {
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32m: restore the original s32k overhead T-cam framing; only the external camera housing is hidden below. */
-    camera.position.set(P.x + fx * 0.27, 3.2, P.y + fy * 0.27);
-    camera.fov = 70 + spd * 0.025;
-    tmpV.set(P.x + fx * 4.8, 0.35, P.y + fy * 4.8); camera.lookAt(tmpV);
-    if (pm) { pm.userData.helmet.visible = false; if (pm.userData.sw3) pm.userData.sw3.visible = false; }
-    cockpitBits.visible = false; camera.near = 0.12;
+    /* s32n: genuine roll-hoop T-cam perspective — lens just behind/above the driver's helmet, looking forward over the cockpit. The external T-shaped housing stays hidden from this camera. */
+    camera.position.set(P.x - fx * 0.72, 1.48, P.y - fy * 0.72);
+    camera.fov = 66 + spd * 0.025;
+    tmpV.set(P.x + fx * 28, 1.08, P.y + fy * 28); camera.lookAt(tmpV);
+    if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; }
+    cockpitBits.visible = true; updateCockpit(G, P, spd, dt); camera.near = 0.12;
   } else if (mode === 'cockpit') {
     S.h = P.h;
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
