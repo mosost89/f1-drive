@@ -202,16 +202,14 @@ function recordPaddockDuels(k, res, round, nm) {
   const by = {};
   res.forEach(x => { if (x && x.team && x.pos) (by[x.team] = by[x.team] || []).push(x); });
   Object.keys(by).forEach(team => {
-    const pair = by[team].sort((a, b) => a.pos - b.pos);
+    const pair = by[team].sort((a, b) => (a.pos || 99) - (b.pos || 99));
     if (pair.length < 2) return;
-    const a = pair[0], b = pair[1], gap = b.pos - a.pos, old = k.rivalries[team] || {};
+    const a = pair[0], b = pair[1], gap = a.pos && b.pos ? b.pos - a.pos : 99, old = k.rivalries[team] || {};
     const changed = old.leader && old.leader !== a.key, close = gap <= 2;
-    k.rivalries[team] = { leader: a.key, streak: old.leader === a.key ? (old.streak || 0) + 1 : 1, battles: (old.battles || 0) + (close ? 1 : 0), lastRound: round };
-    if (close || changed) {
-      const tn = teamName(k, team), an = a.name || a.key, bn = b.name || b.key;
-      k.news.unshift(changed ? `⚔️ ${tn}: ${an} takes the teammate battle from ${bn} at ${nm}.` :
-        `⚔️ ${tn} teammate fight at ${nm}: ${an} P${a.pos} vs ${bn} P${b.pos}.`);
-    }
+    k.rivalries[team] = { leader: a.key, streak: old.leader === a.key ? (old.streak || 0) + 1 : 1, battles: (old.battles || 0) + (close ? 1 : 0), lastRound: round, lastGap: gap };
+    const tn = teamName(k, team), an = a.name || a.key, bn = b.name || b.key;
+    k.news.unshift(changed ? `⚔️ ${tn}: ${an} takes the teammate battle from ${bn} at ${nm}.` :
+      `⚔️ ${tn} teammate duel at ${nm}: ${an} ${a.pos ? 'P' + a.pos : 'DNF'} vs ${bn} ${b.pos ? 'P' + b.pos : 'DNF'}.`);
   });
 }
 function process(k, c) {
@@ -219,6 +217,8 @@ function process(k, c) {
   for (let r = k.proc || 0; r < c.results.length; r++) {
     SO.filter(s => s.round <= r + 1).forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: the sprint of a weekend counts before its Grand Prix */
     const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm);
+    const te = k.techEvents && k.techEvents[String(k.year) + ':' + String(r + 1)] || [];
+    te.forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.surprise ? `🚀 ${tn} breakthrough: ${x.part} delivers a surprise pace jump at ${nm}.` : `🔧 ${tn} brings a ${x.part} at ${nm}.`); if (x.penalty) k.news.unshift(`⚠️ ${tn}: ${x.code} takes a ${x.penalty}-place grid penalty for the new component.`); });
     if (k.mode === 'owner') { const P = ownPay(k, res); k.owner.budget = Math.round((k.owner.budget + P.tot) * 10) / 10; k.owner.last = Object.assign({ nm, round: r + 1 }, P); k.owner.earned = Math.round(((k.owner.earned || 0) + P.tot) * 10) / 10; sEarn(k, P.tot); k.owner.sRaces = (k.owner.sRaces || 0) + 1; k.owner.dev = Math.round(((k.owner.dev || 0) + devStep(k)) * 1e5) / 1e5; /* s25d: sponsors pay every race (the player: "I didn't score points in any race yet… I'll never make money") */
         k.owner.pv = PAY_V; k.news.unshift(`💰 ${nm}: +${money1(P.tot)} · sponsors ${money1(P.sp)}, prize ${money1(P.prize)} (${P.pos.join(', ')}) · budget ${money1(k.owner.budget)}`); /* s29u */
       const best = res.filter(x => x.team === OWN_ID && x.pos).sort((a, b) => a.pos - b.pos)[0], e = expPos(k, OWN_ID); if (best) k.rep = clamp(k.rep + (e - best.pos) * 0.35 + (best.pos <= 10 ? 1.5 : 0) + (best.pos <= 3 ? 3 : 0), 0, 100);
