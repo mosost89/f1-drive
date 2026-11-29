@@ -1,6 +1,6 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
 import * as THREE from './three.module.min.js?v=s32m';
-import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32q';
+import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s32r';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
 import { gloveTexture, kit } from './helmet3d.js?v=s31d7';
@@ -1795,9 +1795,10 @@ V.render = function (G, mode, ground) {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
     /* s32n: genuine roll-hoop T-cam perspective — lens just behind/above the driver's helmet, looking forward over the cockpit. The external T-shaped housing stays hidden from this camera. */
-    camera.position.set(P.x - fx * 0.72, 1.48, P.y - fy * 0.72);
+    camera.position.set(P.x - fx * 0.55, 1.23, P.y - fy * 0.55);
     camera.fov = 66 + spd * 0.025;
-    tmpV.set(P.x + fx * 28, 1.08, P.y + fy * 28); camera.lookAt(tmpV);
+    /* s32r: lower the roll-hoop camera and pitch it down over the driver's shoulders so the helmet, both arms and the real steering wheel sit in the lower frame while the circuit remains visible ahead. */
+    tmpV.set(P.x + fx * 12, -1.45, P.y + fy * 12); camera.lookAt(tmpV);
     if (pm) {
       pm.userData.helmet.visible = true;
       if (pm.userData.sw3) {
