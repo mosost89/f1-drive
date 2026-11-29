@@ -602,7 +602,10 @@ const smooth5 = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 1
 // self-crossing tracks (Suzuka figure-8, custom loops): the later branch climbs over a bridge, the earlier one passes underneath
 function addElevation(T) {
   const N = T.N, Z = new Float32Array(N), X = T.X, Y = T.Y, cross = [];
+  const qiddiya = T.def && T.def.id === 'sa-2028';
   const segX = (a, b, c, d) => { const r = [X[b] - X[a], Y[b] - Y[a]], s = [X[d] - X[c], Y[d] - Y[c]], den = r[0] * s[1] - r[1] * s[0]; if (Math.abs(den) < 1e-9) return false;
+    // Qiddiya's near-parallel return lanes are close but do not form a real overpass.
+    if (qiddiya && Math.abs(den) / (Math.hypot(...r) * Math.hypot(...s)) < 0.14) return false;
     const t = ((X[c] - X[a]) * s[1] - (Y[c] - Y[a]) * s[0]) / den, u = ((X[c] - X[a]) * r[1] - (Y[c] - Y[a]) * r[0]) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
   // grid accelerate
   const CS = 20, grid = new Map(), key = (x, y) => Math.floor(x / CS) * 100003 + Math.floor(y / CS);
@@ -612,7 +615,7 @@ function addElevation(T) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const L = grid.get((gx + a) * 100003 + gy + b); if (!L) continue;
       for (const j of L) { if (j <= i + 143) continue; if (N - (j - i) < 143) continue; const j2 = (j + 1) % N; if (segX(i, i2, j, j2) && !cross.some(c => Math.abs(c[0] - i) < 71 && Math.abs(c[1] - j) < 71)) cross.push([i, j]); } }
   }
-  const H = 6.5, L0 = Math.round(16 / T.step), L = L0 + Math.round(220 / T.step); // s18: 6.5 m clearance, a 32 m flat deck and 220 m C2-smooth ramps (≤5.5 % grade, no kink at either end: no launch at 300 km/h)
+  const H = 6.5, L0 = Math.round(16 / T.step), rampM = qiddiya ? 160 : 220, L = L0 + Math.round(rampM / T.step); // s31i: Qiddiya uses a shorter 160 m transition (4.1% max grade) so only the crossing is elevated, not a long bridge-like section
   cross.forEach(([i, j]) => { for (let k = -L; k <= L; k++) { const a = Math.abs(k), t = a <= L0 ? 1 : 1 - (a - L0) / (L - L0), idx = (j + k + N) % N; Z[idx] = Math.max(Z[idx], H * smooth5(t)); } });
   T.Z = Z; T.crossings = cross; T.hasBridge = cross.length > 0;
 }
@@ -5254,10 +5257,15 @@ const Game = {
     if (T.hasBridge) { // the upper branch drawn over everything below it, with a shadow
       if (!T.bridgePath) { T.bridgePath = new Path2D(); let on = false; for (let i = 0; i <= T.N; i++) { const k = i % T.N; if (T.Z[k] > 0.6) { on ? T.bridgePath.lineTo(T.X[k], T.Y[k]) : T.bridgePath.moveTo(T.X[k], T.Y[k]); on = true; } else on = false; } }
       ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
-      ctx.translate(2.5, 3); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = HALF_W * 2 + 4; ctx.stroke(T.bridgePath); ctx.translate(-2.5, -3);
-      ctx.strokeStyle = '#8d9096'; ctx.lineWidth = HALF_W * 2 + 3; ctx.stroke(T.bridgePath);
-      ctx.strokeStyle = '#eee'; ctx.lineWidth = HALF_W * 2 + 0.9; ctx.stroke(T.bridgePath);
+      const qBridge = T.def && T.def.id === 'sa-2028';
+      ctx.translate(2.5, 3); ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = HALF_W * 2 + (qBridge ? 1.8 : 4); ctx.stroke(T.bridgePath); ctx.translate(-2.5, -3);
+      ctx.strokeStyle = qBridge ? '#666a70' : '#8d9096'; ctx.lineWidth = HALF_W * 2 + (qBridge ? 1.0 : 3); ctx.stroke(T.bridgePath);
+      ctx.strokeStyle = '#eee'; ctx.lineWidth = HALF_W * 2 + (qBridge ? 0.35 : 0.9); ctx.stroke(T.bridgePath);
       ctx.strokeStyle = '#3b3c42'; ctx.lineWidth = HALF_W * 2 - 0.5; ctx.stroke(T.bridgePath); ctx.restore();
+
+
+
+
     }
     this.cars.slice().reverse().filter(onBridge).forEach(drawCar);
     { const sc = this.sc; if (sc && sc.vis && sc.x != null && this.session === 'race') { /* s25c: the safety car in the top view: black AMG, red stripe, orange LEDs */
