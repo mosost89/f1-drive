@@ -122,6 +122,16 @@ const R = window.Radio = {
         const ga = a && !a.dnf ? (tP != null && tA != null ? Math.max(0, tP - tA) : (dist(a) - dist(P)) * G.T.step / v) : null, gb = b && !b.dnf && !b.finished ? (tP != null && tB != null ? Math.max(0, tB - tP) : (dist(P) - dist(b)) * G.T.step / v) : null;
         const lt = P.lapTimes && P.lapTimes.length ? P.lapTimes[P.lapTimes.length - 1] : null, ltA = a && a.lapTimes && a.lapTimes.length ? a.lapTimes[a.lapTimes.length - 1] : null, fmtL = ms => Math.floor(ms / 60000) + ':' + ((ms % 60000) / 1000).toFixed(1).padStart(4, '0');
         const C = []; const add = (sc, text, why, key) => C.push({ sc, text, why, key });
+        const mate = G.cars.find(c => c.isAI && c.team === P.team && !c.dnf && !c.finished);
+        if (mate) {
+          const matePos = S.indexOf(mate) + 1, myPos = S.indexOf(P) + 1, mateGap = Math.abs(dist(P) - dist(mate)) * G.T.step / v;
+          const changedLead = st.matePos != null && ((myPos < matePos) !== (st.myMatePos < st.matePos));
+          if (mateGap < 2.2) add(changedLead ? 88 : 72,
+            changedLead ? (myPos < matePos ? `You've beaten your teammate into the corner and moved ahead. Keep him behind — no gifts.` : `${mate.code} has got ahead of you. Don't let your teammate win this fight; get back past him.`) :
+            `${mate.code} is only ${mateGap.toFixed(1)} seconds away. You're racing your own teammate now — fight for it, but leave room.`,
+            'teammate rivalry battle', 'matebattle' + P.lap);
+          st.matePos = matePos; st.myMatePos = myPos;
+        }
         if (P.lap === L) add(100, `Final lap! P${pos}.${gb != null && gb < 1.5 ? ` ${b.code} is ${gb.toFixed(1)} behind, defend.` : ga != null && ga < 1 ? ` ${a.code} is ${ga.toFixed(1)} ahead, go for it.` : ' Bring it home.'}`, 'final lap', 'final');
         if (G.fl && G.fl.c === P && G.fl.lap === P.lapTimes.length && st.flLap !== G.fl.lap) { st.flLap = G.fl.lap; add(90, `Purple! Fastest lap of the race, ${fmtL(G.fl.ms)}.`, 'his lap is the fastest lap', 'fl' + G.fl.ms); }
         if (left === 10 || left === 5) add(70, `${left} laps to go. P${pos}${ga != null && ga < 4 ? `, ${ga.toFixed(1)} behind ${a.code}` : ''}${gb != null && gb < 4 ? `, ${b.code} ${gb.toFixed(1)} behind you` : ''}.`, 'laps-to-go milestone', 'ltg' + left);
