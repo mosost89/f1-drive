@@ -1,5 +1,5 @@
 // F1 Drive — 3D renderer for CHASE and COCKPIT cameras. Driven by the same game state as the top view.
-import * as THREE from './three.module.min.js?v=s32h';
+import * as THREE from './three.module.min.js?v=s32i';
 import { carEnv, wheelCover, makeDetailedCar, tcamSeat, setCarLights, liveryFor, carTriangles, wheelGeometry, tyreGeometry, rimGeometry, tyreMaterial, rimMaterial, LOD_HI, WHEELS, CAR_SCALE, CAR_SCALE_Y, CAR_SCALE_Z } from './car3d.js?v=s31d7';
 import { makeClassicCar, makeClassicCockpit } from './classic3d.js?v=s31d7'; /* s30o: his CLASSIC car */ /* s30p: + its own cockpit */
 import { makeCrews } from './crew3d.js?v=s31d7';
@@ -1794,11 +1794,11 @@ V.render = function (G, mode, ground) {
   if (mode === 'tcam') {
     S.h = P.h; S.mode = 'tcam';
     const fx = Math.cos(P.h), fy = Math.sin(P.h);
-    /* s32h: true high-mounted T-cam, above and just behind the driver's helmet. Keep the cockpit model out of this view. */
-    camera.position.set(P.x - fx * 0.34, 2.02, P.y - fy * 0.34);
-    camera.fov = 62 + spd * 0.035;
-    tmpV.set(P.x + fx * 34, 0.82, P.y + fy * 34); camera.lookAt(tmpV);
-    if (pm) { pm.userData.helmet.visible = true; if (pm.userData.sw3) pm.userData.sw3.visible = true; }
+    /* s32i: T-cam lens sits on the airbox/roll-hoop camera mount directly above the driver, not at the nose or wing. Housing is hidden from this camera only. */
+    camera.position.set(P.x + fx * 0.08, 1.48, P.y + fy * 0.08);
+    camera.fov = 66 + spd * 0.045;
+    tmpV.set(P.x + fx * 34, 1.34, P.y + fy * 34); camera.lookAt(tmpV);
+    if (pm) { pm.userData.helmet.visible = false; if (pm.userData.sw3) pm.userData.sw3.visible = false; }
     cockpitBits.visible = false; camera.near = 0.12;
   } else if (mode === 'cockpit') {
     S.h = P.h;
