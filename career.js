@@ -152,9 +152,9 @@ function roundTech(k, c) {
     if (!drivers.length) return;
     const code = drivers[Math.floor(Math.random() * drivers.length)];
     const part = ['new floor','front wing','rear wing','power-unit component','suspension package'][Math.floor(Math.random() * 5)];
-    const pace = 0.00025 + Math.random() * 0.00065;
+    const pace = 0.0025 + Math.random() * 0.0045;
     const penalty = part === 'power-unit component' ? (Math.random() < 0.22 ? 10 : 5) : (Math.random() < 0.12 ? 5 : 0);
-    k.tech[team] = Math.min(0.004, (k.tech[team] || 0) + pace);
+    k.tech[team] = Math.min(0.025, (k.tech[team] || 0) + pace);
     events.push({ team, code, part, pace, penalty });
   });
   /* a lower-ranked team occasionally nails a special upgrade and jumps forward */
@@ -194,7 +194,7 @@ function updateForm(k, res) {
     if (!x || !x.key || (x.key === 'ME' && !k.me)) return;
     const expected = 2 * tierRank(k, x.team) - 0.5;
     const delta = x.pos ? clamp((expected - x.pos) * 0.00016, -0.00045, 0.00045) : -0.00035;
-    k.form[x.key] = Math.round(clamp((k.form[x.key] || 0) * 0.72 + delta, -0.0012, 0.0012) * 1e6) / 1e6;
+    k.form[x.key] = Math.round(clamp((k.form[x.key] || 0) * 0.72 + delta * 10, -0.012, 0.012) * 1e6) / 1e6;
   });
 }
 function recordPaddockDuels(k, res, round, nm) {
@@ -346,7 +346,7 @@ function simOrder(k, entries, def, quali, sprint) {
     const sig = (quali ? 0.0026 : 0.0036) * (1.3 - cons / 200), g = F.paceGap(e.me ? '__ME' : e.code, e.team, def, quali);
     const rel = F.RELIAB[e.team] || 1.6, pDnf = quali ? 0 : (0.035 * rel / 1.57 + 0.018) * (sprint ? 0.4 : 1);
     const form = k.form && k.form[e.code] || 0, tech = k.tech && k.tech[e.team] || 0;
-    const weekendSwing = k.weekendSwing && k.weekendSwing[e.code] || 0;
+    const weekendSwing = (k.weekendSwing && k.weekendSwing[e.code] || 0) + (k.weekendTeamSwing && k.weekendTeamSwing[e.team] || 0);
     return Object.assign({}, e, { sc: g - tech - form - weekendSwing + gauss() * sig * 1.25 + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); })
     .sort((a, b) => (a.dnf - b.dnf) || a.sc - b.sc);
 }
@@ -356,7 +356,9 @@ function simRound(k, c) {
   const L = F.allDrivers(), s = { team: c.team, di: c.driver };
   const entries = L.map(d => { const t = F.teamById(d.team), mine = d.team === s.team && d.di === s.di && !!c.me; return { code: mine ? 'ME' : d.code, me: mine, key: mine ? 'ME' : d.code, name: mine ? c.me.name : t.drivers[d.di], team: d.team }; });
   const wk = c.wk && c.wk.i === c.i ? c.wk : null;
-  const techEvents = roundTech(k, c); k.weekendSwing = {}; entries.forEach(e => { k.weekendSwing[e.code] = (Math.random() - 0.5) * 0.0042; });
+  const techEvents = roundTech(k, c); k.weekendSwing = {}; k.weekendTeamSwing = {}; entries.forEach(e => { k.weekendSwing[e.code] = (Math.random() - 0.5) * 0.018; });
+  const weakTeams = teamIds(k).filter(id => id !== OWN_ID).sort((a,b) => tierRank(k,b)-tierRank(k,a));
+  if (Math.random() < 0.2 && weakTeams[0]) k.weekendTeamSwing[weakTeams[0]] = 0.012 + Math.random() * 0.018;
   if (window.Weekend && window.Weekend.isSprint(def, c) && !(wk && wk.sprintDone)) { /* sprint weekend: sprint quali + sprint */
     const sg = simOrder(k, entries, def, true).map((e, i) => Object.assign({}, e, { grid: i + 1 })), sr = simOrder(k, sg, def, false, true), P = F.SPRINT_PTS || [8, 7, 6, 5, 4, 3, 2, 1];
     const out = sr.map((e, i) => ({ key: e.key, name: e.name, team: e.team, pos: e.dnf ? null : i + 1, pts: !e.dnf && i < 8 ? P[i] : 0, dnf: e.dnf, grid: e.grid || null, sim: 1 })); /* s30j: + the sprint grid */
