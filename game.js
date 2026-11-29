@@ -74,7 +74,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
    on is kept in f1d_trackRev. When the game loads and a track's number differs from the stored one, only THAT track's lap records go, once: best laps (best16 keys
    'track|team'), ghosts (ghost16_), lap splits (splits16_) and sector bests (sbest16_). Race history, championships, career, trophies, cars, helmet, liveries and
    settings are never touched. A track not listed is revision 0. Future rebuild: bump its number by one. Monaco 2 = the s28m flat rebuild, 3 = the s28n corners (Nouvelle Chicane, Mirabeau, Portier) re-drawn. */
-const TRACK_REV = { 'mc-1929': 3, 'br-1940': 2, 'be-1925': 1, 'de-1921': 1 }; /* s30j: AVUS gets its banked Nordkurve (new road shape) */ /* s29s: Interlagos rebuilt on the one height system (the player, Nov 4 6:23 AM) */ /* s29r: Interlagos + Spa road flat side to side (FLAT_X) */
+const TRACK_REV = { 'mc-1929': 3, 'br-1940': 2, 'be-1925': 1, 'de-1921': 1 , 'sa-2028': 1}; /* s30j: AVUS gets its banked Nordkurve (new road shape) */ /* s29s: Interlagos rebuilt on the one height system (the player, Nov 4 6:23 AM) */ /* s29r: Interlagos + Spa road flat side to side (FLAT_X) */
 function clearTrackRecords(id) { const pre = id + '|'; let n = 0;
   try { const B = LS.get('best16', {}) || {}; Object.keys(B).forEach(k => { if (k.indexOf(pre) === 0) { delete B[k]; n++; } }); LS.set('best16', B); } catch (e) {}
   try { const kill = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && ['f1d_ghost16_', 'f1d_splits16_', 'f1d_sbest16_'].some(p => k.indexOf(p + pre) === 0)) kill.push(k); } kill.forEach(k => { localStorage.removeItem(k); n++; }); } catch (e) {}
@@ -313,7 +313,7 @@ function selfCrosses(c) { const N = c.length; const X = c.map(p => p[0]), Y = c.
   return false; }
 // s16: a traced hairpin can come out tighter than the real one (OSM vertices + smoothing). Points whose local radius (over ±6 m) is under
 // the real corner's radius are eased towards their neighbours, in place (same sample count, so every index-based feature stays where it was).
-const TRACK_RMIN = {"au-1953": 22, "cn-2004": 18, "bh-2002": 20, "us-2022": 18, "es-1991": 28, "at-1969": 16, "gb-1948": 26, "be-1925": 20, "hu-1986": 26, "nl-1948": 20, "es-2026": 18, "us-2012": 18, "mx-1962": 18, "br-1940": 28, "us-2023": 22, "ae-2009": 16, "it-1953": 20, "my-1999": 22, "tr-2005": 22, "de-1932": 16, "de-1927": 22, "pt-2008": 20, "fr-1969": 22, "za-1961": 28, "sa-2028": 55}; // Qiddiya concept: open tight radii into smoother, faster corners
+const TRACK_RMIN = {"au-1953": 22, "cn-2004": 18, "bh-2002": 20, "us-2022": 18, "es-1991": 28, "at-1969": 16, "gb-1948": 26, "be-1925": 20, "hu-1986": 26, "nl-1948": 20, "es-2026": 18, "us-2012": 18, "mx-1962": 18, "br-1940": 28, "us-2023": 22, "ae-2009": 16, "it-1953": 20, "my-1999": 22, "tr-2005": 22, "de-1932": 16, "de-1927": 22, "pt-2008": 20, "fr-1969": 22, "za-1961": 28, "sa-2028": 14}; // Qiddiya concept: open tight radii into smoother, faster corners
 function relaxTight(c, Rmin) {
   const n = c.length, k = 3; c = c.map(v => v.slice());
   const rad = (i) => { const a = c[(i - k + n) % n], b = c[i], d = c[(i + k) % n]; const A = Math.hypot(b[0] - a[0], b[1] - a[1]), B = Math.hypot(d[0] - b[0], d[1] - b[1]), C2 = Math.hypot(d[0] - a[0], d[1] - a[1]); const ar = Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) / 2; return ar < 1e-9 ? 1e9 : A * B * C2 / (4 * ar); };
