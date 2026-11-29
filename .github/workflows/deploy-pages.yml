@@ -1,4 +1,4 @@
-name: Deploy F1 Drive to GitHub Pages
+name: Deploy F1 Drive to GitHub Pages - clean deployment
 
 on:
   push:
