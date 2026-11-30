@@ -613,17 +613,17 @@ function draw() {
   const k = load(); if (!k) return; const c = season(); if (!c) return;
   if (c.over) return drawSeasonEnd(k, c);
   if (k.mode === 'owner') return drawOwner(k, c);
-  const s = mySeat(k), mk = 'ME', D = rankD(c), myPos = D.findIndex(r => r.k === mk) + 1, def = F.trackById(c.races[c.i]), mate = drv(mateCode(k)) || {};
+  const res = k.reserve && !k.reserve.called ? { team: k.reserve.team, di: k.reserve.di } : null; /* s33i */ const s = mySeat(k) || res, mk = 'ME', D = rankD(c), myPos = D.findIndex(r => r.k === mk) + 1, def = F.trackById(c.races[c.i]), mate = drv(mateCode(k) || (res ? k.seats[res.team][res.di] : null)) || {};
   const e = expPos(k, s.team), hs = h2hSum(k, c), ob = ovrBlock(), wk = c.wk && c.wk.i === c.i ? c.wk : null, STG = { fp1: 'FP1', fp2: 'FP2', fp3: 'FP3', sq: 'SPRINT QUALI', sprint: 'SPRINT', q: 'QUALIFYING', race: 'GRAND PRIX' }, offers = k.offers.length, need = F.REAL_TEAMS.map(t => t.id).filter(id => carGap(k, id) < carGap(k, s.team) - 0.001).sort((a, b) => repNeed(k, a) - repNeed(k, b))[0];
   body().innerHTML = `<div class="ca">${head(k, 'CAREER · ' + k.year, `ROUND ${c.i + 1}/${c.races.length} · ${def ? esc(def.country.toUpperCase()) : ''}`)}
   <div class="cagrid">
-    <div class="capanel" style="--a:${teamCol(k, s.team)}"><h4>${esc(teamName(k, s.team))} · seat ${s.di + 1}</h4><div class="big">${flag(k.me.nat)} ${esc(k.me.name)} <small style="font-size:14px;color:#aaa">#${esc(String(k.me.num || ''))} ${esc(k.me.code)}</small><span class="capod" title="podiums this season">🏆 GP ${hs.pod[0]} · SPRINT ${hs.pod[1]}</span></div>
+    <div class="capanel" style="--a:${teamCol(k, s.team)}"><h4>${esc(teamName(k, s.team))} · ${res ? 'RESERVE DRIVER' : 'seat ' + (s.di + 1)}</h4><div class="big">${flag(k.me.nat)} ${esc(k.me.name)} <small style="font-size:14px;color:#aaa">#${esc(String(k.me.num || ''))} ${esc(k.me.code)}</small><span class="capod" title="podiums this season">🏆 GP ${hs.pod[0]} · SPRINT ${hs.pod[1]}</span></div>
       <div class="row"><span>Championship</span><b>${myPos && c.results.length ? 'P' + myPos : '–'} · ${c.pts[mk] || 0} pts</b></div>
       <div class="row catgt"><span>Target ≈P${Math.round(e)}</span><b>${esc(expectText(k, s.team))}</b></div>${goalHTML(k, c)}
 ${numRow(k)}
       <div class="carep"><div class="carl"><div style="font:900 10px TW,sans-serif;letter-spacing:1.5px;color:#999">REPUTATION ${Math.round(k.rep)}/100</div><div class="cabar"><i style="width:${k.rep}%"></i></div>
       <small style="color:#aaa;font-size:11px">${need ? `${esc(teamName(k, need))} looks at drivers from ${repNeed(k, need)} rep` : 'You are in the best car on the grid'}</small></div>${ob.big}</div>${ob.subs}</div>
-    <div class="capanel cah2hp" style="--a:#3671C6"><h4>Teammate head-to-head</h4><div class="big" style="font-size:17px">vs ${flag(mate.nat)} ${esc(mate.name || '')} ${mate.ovr ? ovrHTML(mate.ovr) : ''}</div>
+    <div class="capanel cah2hp" style="--a:#3671C6"><h4>${res ? 'The seat you are chasing' : 'Teammate head-to-head'}</h4><div class="big" style="font-size:17px">vs ${flag(mate.nat)} ${esc(mate.name || '')} ${mate.ovr ? ovrHTML(mate.ovr) : ''}</div>
       <div class="cah2s"><div class="row"><span>Races</span><b>${k.h2h.r[0]} – ${k.h2h.r[1]}</b></div><div class="row"><span>Sprints</span><b>${hs.sw[0]} – ${hs.sw[1]}</b></div><div class="row"><span>Qualifying</span><b>${k.h2h.q[0]} – ${k.h2h.q[1]}</b></div>
       <div class="row"><span>Points</span><b>${c.pts[mk] || 0} – ${c.pts[mateCode(k)] || 0}</b></div><div class="row"><span>Best</span><b>${hs.best}</b></div></div>${k.rivEv && k.rivEv.year === k.year && k.rivEv.partRound ? `<div class="canews" style="margin:4px 0">🔧 The new wing: ${k.rivEv.partTo === 'ME' ? 'on your car' : 'on his car'} (round ${k.rivEv.partRound})</div>` : ''}${h2hHTML(k, c)}
       <div class="row"><span>Car ${tierRank(k, s.team)}/11 on pace · AI</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div></div>
