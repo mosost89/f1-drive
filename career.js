@@ -101,10 +101,10 @@ function newSeasonObj(k) {
 
 /* ---------- entering / leaving ---------- */
 const C = window.Career = {
-  enter(k) { k = k || load(); if (!k) return null; useDB(k); const c = season();
+  enter(k) { k = k || load(); if (!k) return null; useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {} }); /* s32z */ const c = season();
     if (c && !c.over) { c.gridCfg = gridCfg(k); if (k.mode === 'owner' && !mySeat(k)) { c.team = OWN_ID; c.driver = k.seat || 0; c.me = null; } else if (k.mode === 'owner' && k.me) { const s = mySeat(k); if (s && (!c.me || c.driver !== s.di)) { c.team = OWN_ID; c.driver = s.di; c.me = { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' }; } } /* s25e: back in the car */ saveSeason(c); F.applyGrid(c.gridCfg); } else if (c) F.applyGrid(c.gridCfg);
     CH().KEY = KEY; if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); return k; },
-  leave() { if (DB.inCareer) leaveDB(); },
+  leave() { if (DB.inCareer) leaveDB(); if (F.setCareerPace) F.setCareerPace(null); if (F.setFormCtx) F.setFormCtx(null); }, /* s32z */
   hub() { let k = this.enter(); if (!k) { this.create('rookie'); return; } if (!season()) { newSeasonObj(k); k = this.enter(); } catchUp(k); F.show('career'); draw(); }, /* s29u: rounds raced but never processed (he left by MENU / closed the app) are paid here */
   afterRound() { const k = this.enter(); if (!k) return; catchUp(k); process(k, season()); F.show('career'); draw(); },
   /* s29u: champ.js raceDone calls this the moment a career Grand Prix result is saved, so the team is paid however he leaves the race (before, only the NEXT button paid) */
@@ -148,7 +148,7 @@ function roundTech(k, c) {
   const events = [];
   shuffled.slice(0, count).forEach((team, n) => {
     const seats = k.seats[team] || [];
-    const drivers = seats.filter(Boolean);
+    const drivers = seats.filter(x => x && x !== 'ME'); /* the player's own car is never picked: with his car, nothing happens by itself - a penalty only ever comes from a component HE chose to take */
     if (!drivers.length) return;
     const code = drivers[Math.floor(Math.random() * drivers.length)];
     const part = ['new floor','front wing','rear wing','power-unit component','suspension package'][Math.floor(Math.random() * 5)];
@@ -161,7 +161,7 @@ function roundTech(k, c) {
   if (Math.random() < 0.16) {
     const weak = ids.slice().sort((a,b) => tierRank(k,b)-tierRank(k,a))[0];
     if (weak && !events.some(e => e.team === weak)) {
-      const seats = (k.seats[weak] || []).filter(Boolean), code = seats[Math.floor(Math.random() * seats.length)];
+      const seats = (k.seats[weak] || []).filter(x => x && x !== 'ME'), code = seats[Math.floor(Math.random() * seats.length)];
       if (code) { const pace = 0.004 + Math.random() * 0.004; k.tech[weak] = Math.min(0.025, (k.tech[weak] || 0) + pace); events.push({ team: weak, code, part: 'breakthrough upgrade', pace, penalty: 0, surprise: true }); }
     }
   }
@@ -193,8 +193,8 @@ function updateForm(k, res) {
   res.forEach(x => {
     if (!x || !x.key || (x.key === 'ME' && !k.me)) return;
     const expected = 2 * tierRank(k, x.team) - 0.5;
-    const delta = x.pos ? clamp((expected - x.pos) * 0.00016, -0.00045, 0.00045) : -0.00035;
-    k.form[x.key] = Math.round(clamp((k.form[x.key] || 0) * 0.72 + delta * 10, -0.012, 0.012) * 1e6) / 1e6;
+    const delta = x.pos ? clamp((expected - x.pos) * 0.00009, -0.00025, 0.00025) : -0.0002;
+    k.form[x.key] = Math.round(clamp((k.form[x.key] || 0) * 0.72 + delta * 10, -0.009, 0.009) * 1e6) / 1e6;
   });
 }
 function recordPaddockDuels(k, res, round, nm) {
@@ -346,19 +346,20 @@ function simOrder(k, entries, def, quali, sprint) {
   return entries.map(e => { const d = drv(e.code) || {}, cons = (e.me ? (k.me || {}).ovr : d.consistency) || 75;
     const sig = (quali ? 0.0026 : 0.0036) * (1.3 - cons / 200), g = F.paceGap(e.me ? '__ME' : e.code, e.team, def, quali);
     const rel = F.RELIAB[e.team] || 1.6, pDnf = quali ? 0 : (0.035 * rel / 1.57 + 0.018) * (sprint ? 0.4 : 1);
-    const form = k.form && k.form[e.code] || 0, tech = k.tech && k.tech[e.team] || 0;
     const weekendSwing = (k.weekendSwing && k.weekendSwing[e.code] || 0) + (k.weekendTeamSwing && k.weekendTeamSwing[e.team] || 0);
     const strategySwing = !quali && !sprint ? (k.weekendStrategy && k.weekendStrategy[e.code] || 0) : 0;
-    return Object.assign({}, e, { sc: g - tech - form - weekendSwing - strategySwing + gauss() * sig * 1.25 + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); })
+    return Object.assign({}, e, { sc: g - weekendSwing - strategySwing + gauss() * sig * 1.25 + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); }) /* s32z: form and tech moved into paceGap, so the sims and the driven weekends read the same table */
     .sort((a, b) => (a.dnf - b.dnf) || a.sc - b.sc);
 }
 function simRound(k, c) {
   const def = F.trackById(c.races[c.i]); if (!def) { c.i++; if (c.i >= c.races.length) c.over = true; saveSeason(c); return; }
-  F.applyGrid(c.gridCfg); F.newWeekend(def, F.formCtxOf ? F.formCtxOf(c) : null); if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); /* s31f: career form walk in the sims too */
+  F.applyGrid(c.gridCfg); F.newWeekend(def, F.formCtxOf ? F.formCtxOf(c) : null); if (F.setFormCtx) F.setFormCtx(F.formCtxOf ? F.formCtxOf(c) : null); if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); /* s31f: career form walk in the sims too (s32z: + the pace layer) */
   const L = F.allDrivers(), s = { team: c.team, di: c.driver };
   const entries = L.map(d => { const t = F.teamById(d.team), mine = d.team === s.team && d.di === s.di && !!c.me; return { code: mine ? 'ME' : d.code, me: mine, key: mine ? 'ME' : d.code, name: mine ? c.me.name : t.drivers[d.di], team: d.team }; });
   const wk = c.wk && c.wk.i === c.i ? c.wk : null;
-  const techEvents = roundTech(k, c); k.weekendSwing = {}; k.weekendTeamSwing = {}; k.weekendStrategy = {}; entries.forEach(e => { k.weekendSwing[e.code] = (Math.random() - 0.5) * 0.018; const roll = Math.random(); k.weekendStrategy[e.code] = roll < 0.09 ? 0.012 + Math.random() * 0.012 : roll < 0.16 ? -(0.012 + Math.random() * 0.014) : (Math.random() - 0.5) * 0.008; });
+  const techEvents = roundTech(k, c); k.weekendSwing = {}; k.weekendTeamSwing = {}; k.weekendStrategy = {}; entries.forEach(e => { k.weekendSwing[e.code] = (Math.random() - 0.5) * 0.012; const roll = Math.random(); k.weekendStrategy[e.code] = roll < 0.09 ? 0.006 + Math.random() * 0.006 : roll < 0.16 ? -(0.006 + Math.random() * 0.006) : (Math.random() - 0.5) * 0.006; });
+  /* the player, Nov 29 10:49 PM: "a lower team podium is rare, a win much rarer" - the sim's own weekend/strategy swings are halved (was +-0.9 % / +-1.2-2.6 %):
+     they alone handed a 1.7 % car several wins a season, which he never saw on track. The news lines stay; their pace effect is now realistic. */
   const weakTeams = teamIds(k).filter(id => id !== OWN_ID).sort((a,b) => tierRank(k,b)-tierRank(k,a));
   if (Math.random() < 0.2 && weakTeams[0]) k.weekendTeamSwing[weakTeams[0]] = 0.012 + Math.random() * 0.018;
   if (window.Weekend && window.Weekend.isSprint(def, c) && !(wk && wk.sprintDone)) { /* sprint weekend: sprint quali + sprint */

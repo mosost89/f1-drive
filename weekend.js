@@ -44,7 +44,7 @@ const WE = window.Weekend = {
         const gk = (this.w.grid || []).map(g => g.player ? 'ME' : (F.teamById(g.team) || { codes: [] }).codes[g.di]).filter(Boolean);
         TS.autoTo(ty, full.filter(t => { const k = list.indexOf(t); return k < 0 || k < this.w.k; }), { grid: gk.length ? gk : null, sprintL }); }
       this.w.ty = ty; }
-    F.newWeekend(def);
+    F.newWeekend(def, F.formCtxOf ? F.formCtxOf(ctx) : null); /* s32z: a career weekend rolls with its seed here, so the driven sessions get the same form walk as the sims (before, this rolled without it) */
     /* s30m: a weekend he comes back to keeps its weather and its pace swings (saved with c.wk), so a reload doesn't re-roll the rain */
     if (wk && window.F1D_WKS) { if (wk.wkp && wk.wkp.id === def.id) window.F1D_WKS.wkPut(wk.wkp); if (wk.wx && wk.wx.id === def.id && wk.wx.forced === (S.weather || 'auto')) window.F1D_WKS.wxPut(wk.wx); }
     /* s31d4: a save from before the weather was stored (or one whose weather wasn't rolled yet): roll it once now and store it, so the next reload brings back the same weather */
