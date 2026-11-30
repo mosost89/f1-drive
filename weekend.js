@@ -88,11 +88,12 @@ const WE = window.Weekend = {
     if (G) G.paused = true; $('#qbox').classList.remove('on');
     $('#pTitle').textContent = `FP${n} · ${me && me.t ? 'P' + (pi + 1) + ' · ' + fmt(me.t * 1000) : 'NO TIME'}`;
     const isFP = nx && /^fp/.test(nx);
-    const btns = isFP ? `<button class="btn primary" id="wkNext">START ${NAME[nx]} ›</button><button class="btn" id="wkSkip1">SKIP ${NAME[nx]} ⏭</button><button class="btn" id="wkSkipAll">SKIP ALL PRACTICE ⏭</button>` : `<button class="btn primary" id="wkNext">${nx ? NAME[nx] : 'MENU'} ›</button>`;
-    $('#pBody').innerHTML = `<div class="pbtns" style="margin:0 0 6px">${btns}</div><div style="margin-bottom:4px">FREE PRACTICE ${n} · ${F.trackFlagHTML(w.def)} ${esc(w.def.name || '')} · classification by best lap</div>` + (window.TS && w.ty ? window.TS.retHTML(w.ty, 'FP' + n) : '') + this.fpTable(rows);
+    const RES = w.ctx && w.ctx.career && window.Career && window.Career.reserveOn ? window.Career.reserveOn() : null; /* s33i: the reserve driver only has the car for FP1 */
+    const btns = RES ? `<button class="btn primary" id="wkNext">HAND THE CAR BACK ›</button>` : isFP ? `<button class="btn primary" id="wkNext">START ${NAME[nx]} ›</button><button class="btn" id="wkSkip1">SKIP ${NAME[nx]} ⏭</button><button class="btn" id="wkSkipAll">SKIP ALL PRACTICE ⏭</button>` : `<button class="btn primary" id="wkNext">${nx ? NAME[nx] : 'MENU'} ›</button>`;
+    $('#pBody').innerHTML = `<div class="pbtns" style="margin:0 0 6px">${btns}</div><div style="margin-bottom:4px">FREE PRACTICE ${n} · ${F.trackFlagHTML(w.def)} ${esc(w.def.name || '')} · classification by best lap${RES ? ' · RESERVE DRIVER: the race drivers take over from here' : ''}</div>` + (window.TS && w.ty ? window.TS.retHTML(w.ty, 'FP' + n) : '') + this.fpTable(rows);
     $('#pResume').style.display = 'none'; $('#pauseMenu').classList.add('on', 'res');
     const go = () => { $('#pauseMenu').classList.remove('on', 'res'); this.next(); };
-    $('#wkNext').onclick = go;
+    $('#wkNext').onclick = RES ? () => { $('#pauseMenu').classList.remove('on', 'res'); try { window.Career.reserveDone(); } catch (e) { console.warn('reserve', e); } } : go;
     const s1 = $('#wkSkip1'); if (s1) s1.onclick = () => { w.k++; this.simFP(+nx[2]); this.fpPanel(G, +nx[2]); };
     const sa = $('#wkSkipAll'); if (sa) sa.onclick = () => { w.skipFP = true; while (/^fp/.test(w.list[w.k + 1] || '')) { w.k++; this.simFP(+w.list[w.k][2]); } go(); };
   },
