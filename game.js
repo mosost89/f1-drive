@@ -1943,7 +1943,8 @@ function aiInput2(c, T, G, skill) {
         let s = Math.sign(myL - pL); if (!s) s = (pL < 0 ? 1 : -1);
         if (s > 0) lo = Math.max(lo, pL + GAP); else hi = Math.min(hi, pL - GAP);
         const squeezed = lo > hi; // no room on my side: back out of it
-        const hisCorner = pv > v + 0.6 && along > (STS.hold && (stOn || L1g) ? 1.5 : -2.5); // he's faster and level/ahead: concede rather than collide /* s28d: off the line and on lap 1 a car level with him holds its line side by side (it still backs out when squeezed) */
+        const proFight = G.diff === 'pro' && c.isAI && G.session === 'race' && !G.mp && !G.mpGuest; /* s33o R2: on Pro a car alongside holds its corner unless he is clearly ahead - a real fight, still side by side, still backs out when squeezed */
+        const hisCorner = pv > v + (proFight ? 1.2 : 0.6) && along > (STS.hold && (stOn || L1g) ? 1.5 : proFight ? 0.5 : -2.5); // he's faster and level/ahead: concede rather than collide /* s28d: off the line and on lap 1 a car level with him holds its line side by side (it still backs out when squeezed) */
         if (squeezed || hisCorner) {
           if (!c.conceding) { c.conceding = true; c.concN = (c.concN || 0) + 1; }
           cap = Math.min(cap, Math.max(4, pv - (squeezed ? 3 : 1.5)));
@@ -1957,15 +1958,16 @@ function aiInput2(c, T, G, skill) {
           const sameLane = Math.abs(pL - myL) < GAP - 0.3;
           if (sameLane) cap = Math.min(cap, pv + Math.max(0, along - 11) * 0.75 * Math.min(1.1, ag));
           const proA = G.diff === 'pro' && c.isAI && !G.mp && !G.mpGuest && c.lap >= 2 && !c.blue && !((G.sc && G.sc.on) || G.vsc); /* s31f PRO (the player, Nov 28: "in pro the ai should fight me for position"): attack him like the s30w AI-vs-AI racecraft, under the same keep-out layers that leave racing room */
-          const towRun = proA && (c.towK || 1) > 1.005 && v > pv - 0.3; /* a run out of the slipstream counts as quicker */
-          const quicker = v > pv + 1.5 / ag || (pv < c.prof[P.idx] * 0.85) || (proA && (towRun || v > pv + 0.6));
-          if (quicker && along < (proA ? 30 : 24) && HALF_W > 3.0) {
+          const atkP = proA || c.isMate; /* s33o R2: his teammate races him with Pro intent on any difficulty (the rivalry) */
+          const towRun = atkP && (c.towK || 1) > 1.005 && v > pv - 0.3; /* a run out of the slipstream counts as quicker */
+          const quicker = v > pv + 1.5 / ag || (pv < c.prof[P.idx] * 0.85) || (atkP && (towRun || v > pv + (proA ? 0.6 : 0.45)));
+          if (quicker && along < (atkP ? 30 : 24) && HALF_W > 3.0) {
             if (!c.passSide || (G.time || 0) > (c.passT || 0)) {
               const roomP = limA - pL, roomM = pL + limA; // space on the + side / - side of him
               let sd = roomP >= roomM ? 1 : -1;
-              if (proA) { let bz = -1; const scan = Math.round(160 / T.step); for (let j = 2; j <= scan; j++) { if (c.prof[(c.idx + j) % N] < v * 0.85) { bz = j; break; } } /* s31f PRO: sell him the dummy to the inside of the next corner when there is one in range */
+              if (atkP) { let bz = -1; const scan = Math.round(160 / T.step); for (let j = 2; j <= scan; j++) { if (c.prof[(c.idx + j) % N] < v * 0.85) { bz = j; break; } } /* s31f PRO: sell him the dummy to the inside of the next corner when there is one in range */
                 if (bz > 0 && bz * T.step > 20 && bz * T.step < 140) { let ap = (c.idx + bz) % N, km = 0; for (let j = bz; j < bz + 30; j++) { const q = (c.idx + j) % N; if (Math.abs(T.K[q]) > km) { km = Math.abs(T.K[q]); ap = q; } } const ins = Math.sign(R.off[ap]) || Math.sign(T.K[ap]) || 1; if ((ins > 0 ? roomP : roomM) >= GAP) sd = ins; } }
-              if ((sd > 0 ? roomP : roomM) >= GAP) { if (c.passSide !== sd) c.passN = (c.passN || 0) + 1; c.passSide = sd; c.passT = (G.time || 0) + (proA ? 4.5 : 2.5); } else c.passSide = 0;
+              if ((sd > 0 ? roomP : roomM) >= GAP) { if (c.passSide !== sd) c.passN = (c.passN || 0) + 1; c.passSide = sd; c.passT = (G.time || 0) + (proA ? 4.5 : c.isMate ? 3.5 : 2.5); } else c.passSide = 0;
             }
             if (c.passSide) { absT = clamp(pL + c.passSide * (GAP + 0.2), -limA, limA); engaged = true; }
           } else c.passSide = 0;
@@ -1978,7 +1980,7 @@ function aiInput2(c, T, G, skill) {
             let ap = (c.idx + bz) % N, km = 0; for (let j = bz; j < bz + 30; j++) { const q = (c.idx + j) % N; if (Math.abs(T.K[q]) > km) { km = Math.abs(T.K[q]); ap = q; } }
             const braking = v > c.prof[c.idx] + 1 || (c.inp && c.inp.brake > 0);
             if (c.defCorner !== ap && !braking && bz * T.step > 22 && (along > -22 || pv > v + 1.5)) {
-              c.defCorner = ap; const pd = (c.blue || pv > v + 2.5 || (P.paceK && P.paceK < c.target * 0.995)) ? 0 : G.diff === 'pro' ? (c.aggr >= 1.1 ? 0.92 : c.aggr >= 0.7 ? 0.82 : 0.68) : c.aggr >= 1.1 ? 0.5 : c.aggr >= 0.7 ? 0.35 : 0.15; /* s31f PRO: cover the inside like a real defence (still ONE move, never under braking, never into his lane) */
+              c.defCorner = ap; const topCar = (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006; /* s33o R2: the front-running tier by this year's pace table, not a name list */ const pd = (c.blue || pv > v + 2.5 || (P.paceK && P.paceK < c.target * 0.995)) ? 0 : G.diff === 'pro' ? (topCar || c.isMate ? 1 : c.aggr >= 1.1 ? 0.92 : c.aggr >= 0.7 ? 0.82 : 0.68) : c.isMate ? 0.55 : c.aggr >= 1.1 ? 0.5 : c.aggr >= 0.7 ? 0.35 : 0.15; /* s33o R2: top cars and his teammate always take the ONE legal move */ /* s31f PRO: cover the inside like a real defence (still ONE move, never under braking, never into his lane) */
               const s30mDs = Math.sign(R.off[ap]) || Math.sign(T.K[ap]) || 1, s30mOk = (G.mp || G.mpGuest) || (along < -11 && Math.abs(pL - s30mDs * Math.min(limA, HALF_W * 0.45 + 1)) > GAP + 0.6 && (c.s30mDefLap !== c.lap || c.s30mDefCnt < 1)); /* s30m: ONE defensive move, and only into a lane he is not already in, with him more than a car length back (no move once he has a nose alongside) */
               if (s30mOk && Math.random() < pd && HALF_W > 3.0) { if (!G.mp && !G.mpGuest) { if (c.s30mDefLap !== c.lap) { c.s30mDefLap = c.lap; c.s30mDefCnt = 0; } c.s30mDefCnt++; } c.defSide = Math.sign(R.off[ap]) || Math.sign(T.K[ap]) || 1; c.defUntil = ap; c.defN = (c.defN || 0) + 1; }
             }
@@ -2823,6 +2825,7 @@ const Game = {
       if (!opts.qField.some(d => d.player)) this.player.spectator = true;
       newQSession(T.def); calibrateField(this, T); // s15: a fresh quali-lap swing for this session
     }
+    { const P0 = this.player; this.cars.forEach(c => { c.isMate = !!(this.careerCar && c.isAI && P0 && c.team === P0.team); }); } /* s33o R2: the teammate is whoever shares his team this weekend - seats move with the career, never a hard-coded name */
     this.player.di = state.driver;
     // pit lane + tyres (races only use them; the lane exists on every track)
     this.pitOn = pitOK(T) && (isRace || isQ || true); this.pitSide = pitSideOf(T); this.pitReq = false; this.pitLimiter = false;
