@@ -101,7 +101,7 @@ function newSeasonObj(k) {
 
 /* ---------- entering / leaving ---------- */
 const C = window.Career = {
-  enter(k) { k = k || load(); if (!k) return null; useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {} }); /* s32z */ const c = season();
+  enter(k) { k = k || load(); if (!k) return null; useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k) }); /* s32z (s33a: + component wear) */ const c = season();
     if (c && !c.over) { c.gridCfg = gridCfg(k); if (k.mode === 'owner' && !mySeat(k)) { c.team = OWN_ID; c.driver = k.seat || 0; c.me = null; } else if (k.mode === 'owner' && k.me) { const s = mySeat(k); if (s && (!c.me || c.driver !== s.di)) { c.team = OWN_ID; c.driver = s.di; c.me = { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' }; } } /* s25e: back in the car */ saveSeason(c); F.applyGrid(c.gridCfg); } else if (c) F.applyGrid(c.gridCfg);
     CH().KEY = KEY; if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); return k; },
   leave() { if (DB.inCareer) leaveDB(); if (F.setCareerPace) F.setCareerPace(null); if (F.setFormCtx) F.setFormCtx(null); }, /* s32z */
@@ -172,7 +172,7 @@ function applyCareerGridPenalties(grid, ctx) {
   const k = load(), c = season();
   if (!k || !c || k.mode !== 'rookie' || !ctx || !ctx.career || ctx.round !== c.i + 1) return grid;
   const events = roundTech(k, c), penalties = events.filter(e => e.penalty > 0);
-  if (!penalties.length) { save(k); return grid; }
+  if (!penalties.length && !(k.compPen && k.compPen.n)) { save(k); return grid; } /* s33a: his own component penalty applies even when no AI one does */
   let out = grid.slice();
   penalties.forEach(e => {
     const at = out.findIndex(g => {
@@ -185,8 +185,35 @@ function applyCareerGridPenalties(grid, ctx) {
     e.applied = true;
   });
   c.wk = Object.assign(c.wk || { i: c.i }, { penalties: penalties.filter(e => e.applied).map(e => ({ code:e.code, team:e.team, penalty:e.penalty, part:e.part })) });
+  if (k.compPen && k.compPen.n) { const n = k.compPen.n, at = out.findIndex(g => g.player); /* s33a: his component penalty, one combined total taken at this Grand Prix */
+    const back = at >= 0 && at + n >= out.length;
+    if (at >= 0) { const item = out.splice(at, 1)[0]; out.splice(Math.min(out.length, at + n), 0, item); }
+    (c.wk.penalties = c.wk.penalties || []).push({ code: 'ME', team: c.team, penalty: n, part: (k.compPen.parts || []).join(', ') });
+    const defC = F.trackById(c.races[c.i]); k.news.unshift(`📉 ${n}-place grid penalty at ${defC ? (defC.country || defC.name) : 'this race'} (${(k.compPen.parts || []).join(', ')}): ${back ? 'you start from the back' : 'you drop ' + n + ' place' + (n > 1 ? 's' : '')}.`);
+    k.compPen = null; }
   save(k); saveSeason(c);
   return out;
+}
+/* ---------- s33a (the player, Nov 29: "we can change components and get a grid penalty ... add a lot of real stuff"): the car's
+   power unit, gearbox and ERS wear over the season. Worn parts cost pace (nothing early, the full loss at 100 %). A fresh part is free
+   inside the season allocation (real F1 numbers: 4 power units, 4 ERS, 5 gearboxes); beyond it the part carries a grid penalty at the
+   next Grand Prix - the penalty follows him into a driven race (applyCareerGridPenalties) and into a sim (simRound). ---------- */
+const COMP = [
+  { id: 'pu', name: 'Power unit', max: 4, pen: 10, wear: [0.085, 0.115], loss: 0.004 },
+  { id: 'ers', name: 'ERS', max: 4, pen: 5, wear: [0.07, 0.095], loss: 0.0025 },
+  { id: 'gb', name: 'Gearbox', max: 5, pen: 5, wear: [0.075, 0.1], loss: 0.0015 }];
+function comps(k) { if (!k.comp || typeof k.comp !== 'object') k.comp = {}; COMP.forEach(p => { const x = k.comp[p.id]; if (!x || typeof x.w !== 'number' || typeof x.n !== 'number') k.comp[p.id] = { w: 0, n: 1 }; }); return k.comp; }
+function compLoss(k) { const cm = comps(k); return COMP.reduce((a, p) => a + p.loss * Math.pow(clamp(cm[p.id].w, 0, 1), 2), 0); } /* the pace the worn parts cost, as a gap fraction */
+function compWearRound(k, c, nm) { const cm = comps(k);
+  COMP.forEach(p => { const x = cm[p.id], was = x.w; x.w = clamp(x.w + rnd(p.wear[0], p.wear[1]), 0, 1);
+    if (was < 0.9 && x.w >= 0.9) k.news.unshift(`⚠️ Your ${p.name.toLowerCase()} is at ${Math.round(x.w * 100)}% at ${nm} - badly worn and costing pace. Fit a new one${x.n >= p.max ? ' (+' + p.pen + ' grid places, over the allocation)' : ''}.`); }); }
+function compHTML(k, c) {
+  if (k.mode !== 'rookie' || !k.me) return ''; const cm = comps(k);
+  const rows = COMP.map(p => { const x = cm[p.id], w = Math.round(clamp(x.w, 0, 1) * 100), colr = x.w >= 0.9 ? '#ff5a4f' : x.w >= 0.7 ? '#ffd200' : '#3bd16f';
+    return `<div class="row"><span>${p.name} <small style="color:#999">#${x.n}${x.n > p.max ? ' · over allocation' : ''}</small></span><span style="display:flex;align-items:center;gap:6px"><span class="cabar" style="display:inline-block;width:64px"><i style="width:${w}%;background:${colr}"></i></span><b>${w}%</b><button class="btn small xs" data-comp="${p.id}" title="Fit a new ${p.name.toLowerCase()}">NEW${x.n >= p.max ? ' +' + p.pen : ''}</button></span></div>`; }).join('');
+  const pend = k.compPen && k.compPen.n ? `<div class="row"><span>Pending grid penalty</span><b style="color:#ff5a4f">${k.compPen.n} places · ${esc((k.compPen.parts || []).join(', '))}</b></div>` : '';
+  const loss = compLoss(k);
+  return `<div class="capanel" style="--a:#ff8700"><h4>Car components</h4>${rows}${pend}<div class="row"><span>Pace lost to wear</span><b>${loss < 0.0002 ? 'none' : '≈ ' + (loss * 80).toFixed(1) + ' s/lap'}</b></div><small style="color:#999;font-size:10px">Free changes left this season: ${COMP.map(p => Math.max(0, p.max - cm[p.id].n) + ' ' + p.name.toLowerCase()).join(' · ')}. Over that, a new part is a grid penalty.</small></div>`;
 }
 function updateForm(k, res) {
   k.form = k.form || {};
@@ -216,7 +243,7 @@ function process(k, c) {
   if (!c) return; const mk = myKey(c), mate = mateCode(k), SO = sprOpen(k, c), late = !k.spv;
   for (let r = k.proc || 0; r < c.results.length; r++) {
     SO.filter(s => s.round <= r + 1).forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: the sprint of a weekend counts before its Grand Prix */
-    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm);
+    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm); compWearRound(k, c, nm); /* s33a */
     const te = k.techEvents && k.techEvents[String(k.year) + ':' + String(r + 1)] || [];
     te.forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.surprise ? `🚀 ${tn} breakthrough: ${x.part} delivers a surprise pace jump at ${nm}.` : `🔧 ${tn} brings a ${x.part} at ${nm}.`); if (x.penalty) k.news.unshift(`⚠️ ${tn}: ${x.code} takes a ${x.penalty}-place grid penalty for the new component.`); });
     (c.results[r].strategy || []).forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.swing > 0 ? `🧠 ${tn} nails the strategy at ${nm}; ${x.name} gains big time.` : `⏱️ ${tn} loses time in the pits at ${nm}; ${x.name}'s race is hurt.`); });
@@ -371,6 +398,11 @@ function simRound(k, c) {
   else grid = simOrder(k, entries, def, true);
   const gridPenalties = techEvents.filter(e => e.penalty > 0);
   gridPenalties.forEach(p => { const at = grid.findIndex(e => e.code === p.code); if (at >= 0) { const item = grid.splice(at,1)[0]; grid.splice(Math.min(grid.length,at+p.penalty),0,item); p.applied = true; } });
+  if (k.compPen && k.compPen.n) { const n = k.compPen.n, at = grid.findIndex(e => e.key === 'ME'); /* s33a: his component penalty in a simmed weekend */
+    const back = at >= 0 && at + n >= grid.length;
+    if (at >= 0) { const item = grid.splice(at, 1)[0]; grid.splice(Math.min(grid.length, at + n), 0, item); }
+    k.news.unshift(`📉 ${n}-place grid penalty at ${def.country || def.name} (${(k.compPen.parts || []).join(', ')}): ${back ? 'you start from the back' : 'you drop ' + n + ' place' + (n > 1 ? 's' : '')}.`);
+    k.compPen = null; }
   grid = grid.map((e, i) => Object.assign({}, e, { grid: i + 1 }));
   const fin = simOrder(k, grid, def, false), fl = fin.filter(e => !e.dnf).slice(0, 10).map(e => [e, e.sc + gauss() * 0.002]).sort((a, b) => a[1] - b[1])[0];
   const res = fin.map((e, i) => ({ key: e.key, name: e.name, team: e.team, pos: e.dnf ? null : i + 1, pts: !e.dnf && i < 10 ? PTS[i] + (fl && fl[0].key === e.key ? 1 : 0) : 0, dnf: e.dnf, grid: e.grid, sim: 1 }));
@@ -413,7 +445,7 @@ function regen(k) { /* a new (fictional) junior, so the ladder never runs dry */
   d.ovr = DB.ovrOf(d); d.salary = DB.salaryOf(d.ovr); k.regens.push(Object.assign({}, d)); DB.LIST.push(d); DB.BY[code] = d; return d;
 }
 function nextSeason(k) {
-  const news = []; k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
+  const news = []; k.comp = null; comps(k); k.compPen = null; /* s33a: every season starts on fresh components */ k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
   if (k.mode === 'rookie' && k.accepted) { const a = k.accepted, s = mySeat(k), out = k.seats[a.team][a.di];
     k.seats[a.team][a.di] = 'ME'; if (s) k.seats[s.team][s.di] = out; k.team = a.team; k.seat = a.di; if (out) k.ct[out] = { until: k.year + 1, salary: (drv(out) || {}).salary || 1 };
     news.push(`You join ${teamName(k, a.team)} for ${k.year}. ${(drv(out) || {}).name || out} takes your old seat at ${s ? teamName(k, s.team) : ''}.`); k.accepted = null; }
@@ -462,6 +494,7 @@ ${numRow(k)}
       <div class="cah2s"><div class="row"><span>Races</span><b>${k.h2h.r[0]} – ${k.h2h.r[1]}</b></div><div class="row"><span>Sprints</span><b>${hs.sw[0]} – ${hs.sw[1]}</b></div><div class="row"><span>Qualifying</span><b>${k.h2h.q[0]} – ${k.h2h.q[1]}</b></div>
       <div class="row"><span>Points</span><b>${c.pts[mk] || 0} – ${c.pts[mateCode(k)] || 0}</b></div><div class="row"><span>Best</span><b>${hs.best}</b></div></div>${h2hHTML(k, c)}
       <div class="row"><span>Car ${tierRank(k, s.team)}/11 on pace · AI</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div></div>
+    ${compHTML(k, c)}
     <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
   </div>
   <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
@@ -484,8 +517,21 @@ function bindSeats() {
   const bb = $('#caBoss'); if (bb) bb.onclick = () => { if (busy()) return; const kk = load(); kk.owner.boss = !kk.owner.boss; save(kk); draw(); };
 }
 const ready = kk => kk.mode !== 'owner' || (kk.seats[OWN_ID] || []).filter(Boolean).length >= 2;
+function bindComp() {
+  body().querySelectorAll('[data-comp]').forEach(b => b.onclick = () => { /* s33a: fit a new component between weekends */
+    const kk = load(), cc = season(); if (!kk || !cc) return;
+    if (midWeekend(cc)) { alert('Finish or sim this race weekend first, then change components.'); return; }
+    const p = COMP.find(x => x.id === b.dataset.comp); if (!p) return; const cm = comps(kk)[p.id];
+    if (cm.w < 0.15) { alert('That ' + p.name.toLowerCase() + ' is still fresh (' + Math.round(cm.w * 100) + '% worn) - no need to replace it.'); return; }
+    const over = cm.n >= p.max, tot = (kk.compPen && kk.compPen.n || 0) + (over ? p.pen : 0); /* s33a: penalties stack into one total, taken all at once like real F1 */
+    if (!confirm(over ? `New ${p.name.toLowerCase()} #${cm.n + 1}: over the season allocation of ${p.max}, that's a ${p.pen}-place grid penalty${tot > p.pen ? ` - ${tot} places in total` : ''} at the next Grand Prix${tot >= 21 ? ', so you start from the back' : ''}. Take it?` : `Fit new ${p.name.toLowerCase()} #${cm.n + 1}? The old one was ${Math.round(cm.w * 100)}% worn. ${p.max - cm.n} free change${p.max - cm.n > 1 ? 's' : ''} left this season.`)) return;
+    cm.w = 0; cm.n++;
+    if (over) kk.compPen = { n: tot, parts: (kk.compPen && kk.compPen.parts || []).concat(p.name) };
+    kk.news.unshift(`🔧 New ${p.name.toLowerCase() === p.name ? p.name.toLowerCase() : p.name} fitted (#${cm.n})${over ? ` - ${p.pen}-place grid penalty at the next Grand Prix${tot > p.pen ? ` (${tot} in total)` : ''}` : ''}.`);
+    save(kk); C.enter(kk); draw(); });
+}
 function bindCommon(k, c) {
-  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; }; bindNum();
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; }; bindNum(); bindComp(); /* s33a */
   on('#caPlay', () => { const kk = C.enter(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } if (kk.mode === 'owner' && kk.owner.boss && !mySeat(kk)) { alert('You are the team boss only: sim the weekend, or put yourself or pick a driver\'s car under Drivers.'); return; } CH()._go = true; CH().next(); });
   on('#caSim', () => { const kk = C.enter(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } simRound(kk, season()); process(kk, season()); draw(); });
   on('#caSimAll', () => { const kk = load(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } if (!confirm('Simulate every remaining round of this season?')) return; simAll(99); draw(); });

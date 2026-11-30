@@ -1480,9 +1480,9 @@ function formCtxOf(champ) { if (!champ || !champ.career) return null; const roun
    careerSwing = the weekend's extra gap (negative = quicker): a seeded TEAM walk (hot/cold runs of races, +-0.9 % at most), a slow surge for the
    lower teams' drivers (+-0.8 % over an ~11-race period: the backmarker who finds pace for a few races or for the second half, like Max), and now
    and then (~1 round in 4-5) a WONDER weekend: one midfield or backmarker driver flies for a single round (-0.9 to -1.5 %). */
-let CFX = null, CF_FORM = null, CF_TECH = null;
+let CFX = null, CF_FORM = null, CF_TECH = null, CF_ME = 0;
 function setFormCtx(fc) { CFX = fc || null; }
-function setCareerPace(o) { CF_FORM = o && o.form || null; CF_TECH = o && o.tech || null; }
+function setCareerPace(o) { CF_FORM = o && o.form || null; CF_TECH = o && o.tech || null; CF_ME = o && o.me || 0; } /* s33a: me = the pace his worn components cost */
 function walkN(key, seed, round, per, amp) { const s = seed + '|' + key, sm = t => t * t * (3 - 2 * t), a = round / per, a0 = Math.floor(a), t = sm(a - a0);
   return amp * (hashF(s + '|' + per + '|' + a0) * (1 - t) + hashF(s + '|' + per + '|' + (a0 + 1)) * t); }
 function wonderOf(seed, round) { const h = hashF(seed + '|wond|' + round); if (h > -0.84) return null; /* ~1 round in 6 gets one (the player, Nov 29 10:49 PM: "a lower team podium is rare, a win much rarer": was ~1 in 4-5 with a bigger boost) */
@@ -1529,7 +1529,7 @@ function paceGap(code, team, def, quali) { const tt = trackType(def), tr = TEAM_
   let base = (team === 'aston' && !astR ? 0.021 + 0.008 * (w.aston != null ? w.aston : 0.5) : CAR_GAP[team] != null ? CAR_GAP[team] : 0.05) + (astR ? astonGap(code, w) : DRV_GAP[code] != null ? DRV_GAP[code] : 0.01);
   const P = state.diff === 'pro' && w.pro; /* s30w: Pro only (every other level: the same sum as before) */
   if (P) { const tier = team === 'aston' ? (code === 'STR' ? 3 : 2) : PRO_TIER[team] || 3; if (tier === 1) base = PRO_TOP_MEAN + (base - PRO_TOP_MEAN) * PRO_TOP; else if (tier === 2) base = PRO_TOP_MEAN + (base - PRO_TOP_MEAN) * PRO_MID; }
-  const cv = CFX ? careerSwing(code, team, CFX.seed, CFX.round) - (CF_TECH && CF_TECH[team] || 0) - (CF_FORM && CF_FORM[code === '__ME' ? 'ME' : code] || 0) : 0; /* s32z: career form / upgrades reach the pace table */
+  const cv = CFX ? careerSwing(code, team, CFX.seed, CFX.round) - (CF_TECH && CF_TECH[team] || 0) - (CF_FORM && CF_FORM[code === '__ME' ? 'ME' : code] || 0) + (code === '__ME' ? CF_ME : 0) : 0; /* s32z: career form / upgrades reach the pace table (s33a: + his component wear) */
   return base - GAP0 + (tt.street ? tr.street || 0 : 0) + (tt.power ? tr.power || 0 : 0) + (w.f[code] || 0) + (quali ? w.q[code] || 0 : 0) + (P ? (P.tf[team] || 0) + (quali ? 0 : P.rf[code] || 0) : 0) + cv; }
 function driverRating(team, di) { const s = team.s; return (s[0] + s[1] + s[2]) / 3 + (DRV_ADJ[team.codes[di]] || 0) * 1.6; }
 function allDrivers() { const L = []; TEAMS.forEach(t => [0, 1].forEach(di => L.push({ team: t.id, di, code: t.codes[di], r: driverRating(t, di) }))); return L; }
@@ -2707,7 +2707,7 @@ const Game = {
     const team = teamById(state.team); this.team = team;
     this.params = carParams(team);
     const T = this.T;
-    this.careerCar = !!(opts.champ && opts.champ.career); if (this.careerCar) { try { this.params = careerParams(team, T); const fx = formCtxOf(opts.champ); if (fx) { const m = clamp(formWalk('__ME', fx.seed, fx.round), -0.006, 0.006) + careerSwing('__ME', team.id, fx.seed, fx.round) - (CF_FORM && CF_FORM.ME || 0) - (CF_TECH && CF_TECH[team.id] || 0), k = Math.pow(1 + m, -1 / CAREER_LAPEXP); /* s32z: + his team's weekend form, his own result-form and the team's upgrades, so a good or bad team weekend is real for him too */ this.params = { vmax: this.params.vmax * k, acc: this.params.acc * k, grip: this.params.grip * k }; this._formK = m; } /* s31f: the car itself a touch stronger / weaker with his form weekend (same walk the sims use), ~0.6 % of lap time at most */ } catch (e) { console.warn('careerParams', e); } } /* s25d */
+    this.careerCar = !!(opts.champ && opts.champ.career); if (this.careerCar) { try { this.params = careerParams(team, T); const fx = formCtxOf(opts.champ); if (fx) { const m = clamp(formWalk('__ME', fx.seed, fx.round), -0.006, 0.006) + careerSwing('__ME', team.id, fx.seed, fx.round) - (CF_FORM && CF_FORM.ME || 0) - (CF_TECH && CF_TECH[team.id] || 0) + CF_ME, k = Math.pow(1 + m, -1 / CAREER_LAPEXP); /* s33a: + worn components */ /* s32z: + his team's weekend form, his own result-form and the team's upgrades, so a good or bad team weekend is real for him too */ this.params = { vmax: this.params.vmax * k, acc: this.params.acc * k, grip: this.params.grip * k }; this._formK = m; } /* s31f: the car itself a touch stronger / weaker with his form weekend (same walk the sims use), ~0.6 % of lap time at most */ } catch (e) { console.warn('careerParams', e); } } /* s25d */
     /* s30o: a CLASSIC car in a quick race / time trial / quick qualifying (never in a championship, career, live room or ghost challenge): its own real-stats car in his seat; the AI keep their cars */
     this.classic = !opts.champ && !opts.mp && !opts.challenge ? classicOf(state.classic) : null; if (this.classic) { try { this.params = classicParams(this.classic, def.id); } catch (e) { console.warn('classic', e); this.classic = null; } }
     try { if (window.Sfx && window.Sfx.setCar) window.Sfx.setCar(this.classic); } catch (e) {} { const rc = $('#race'); if (rc) { rc.classList.toggle('clsc', !!this.classic); rc.classList.toggle('rl13', !!(this.classic && this.classic.ph && (this.classic.ph.kers || this.classic.ph.drs))); } this._rlK = null; } /* s30o: no 2026 battery / SM / Overtake chips for a classic car */
