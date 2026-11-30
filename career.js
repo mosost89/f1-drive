@@ -123,7 +123,7 @@ const C = window.Career = {
   sprints: () => { const k = load(); return k ? (k.hist || []).filter(h => Array.isArray(h.spr)).map(h => ({ year: h.year, t0: h.t0 || null, team: h.team, spr: h.spr })) : []; }, /* s30j: finished seasons' sprints */
   /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); },
   _save: k => save(k), _offers: when => { const k = load(); makeOffers(k, when || 'end'); save(k); return k.offers; }, _neg: (i, lever) => negPush(load(), i, lever), _accept: i => acceptOffer(load(), i), _expEase: () => load().expEase || null, _exp: team => { const k = load(); return expPos(k, team) + expEaseOf(k, team); }, _uiOffers: () => { drawOffers(load()); return body().innerHTML; }, _uiNeg: i => { drawNeg(load(), i); return body().innerHTML; }, /* s33c: the negotiation test hooks */
-  _rivEv: (round, nm) => { const k = load(); rivalryEvents(k, season(), round, nm || 'Japan'); save(k); return k.rivEv || null; }, /* s33d: the rivalry event test hook */ _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
+  _rivEv: (round, nm) => { const k = load(); rivalryEvents(k, season(), round, nm || 'Japan'); save(k); return k.rivEv || null; }, /* s33d: the rivalry event test hook */ _silly: round => { const k = load(); sillySeason(k, season(), round); save(k); return load().silly || null; }, /* s33e: the silly-season test hook */ _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
 };
 
 /* ---------- per-round processing: reputation, head-to-head, your skill, money, offers ---------- */
@@ -233,6 +233,28 @@ function updateForm(k, res) {
     k.form[x.key] = Math.round(clamp((k.form[x.key] || 0) * 0.72 + delta * 10, -0.009, 0.009) * 1e6) / 1e6;
   });
 }
+/* s33e: the silly-season feed. From mid-season the inbox carries the driver market: a seat rumor about an expiring
+   contract, one REAL done deal (the contract actually extends - checkable, never a lie), one shock-move whisper, and a retirement watch.
+   Each item fires once per season, when its candidate exists. Rumors are framed as rumors; only the done deal changes anything. */
+function sillySeason(k, c, round) {
+  const ev = k.silly && k.silly.year === k.year ? k.silly : (k.silly = { year: k.year, fired: [] });
+  const fired = id => ev.fired.includes(id), fire = id => ev.fired.push(id);
+  const teamOf2 = code => { for (const t of Object.keys(k.seats)) if (k.seats[t].includes(code)) return t; return null; };
+  const expiring = seatedCodes(k).filter(code => k.ct[code] && k.ct[code].until <= k.year && !k.retired.includes(code))
+    .sort((a, b) => tierRank(k, teamOf2(a)) - tierRank(k, teamOf2(b)));
+  if (round >= 8 && !fired('seat') && expiring[0]) { const code = expiring[0], d = drv(code) || {}, t = teamOf2(code);
+    const better = teamIds(k).filter(id => id !== t && id !== OWN_ID && carGap(k, id) < carGap(k, t) - 0.001).sort((a, b) => carGap(k, a) - carGap(k, b))[1] || null;
+    fire('seat'); k.news.unshift(`🗞️ Silly season: ${d.name || code} still unsigned at ${teamName(k, t)} for ${k.year + 1}${better ? ' - ' + teamName(k, better) + ' are watching closely' : ''}.`); }
+  if (round >= 11 && !fired('deal') && expiring.length >= 2) { const code = expiring[1], d = drv(code) || {}, t = teamOf2(code);
+    const until = k.year + 2 + ((d.ovr || 0) >= 87 ? 1 : 0); k.ct[code].until = until; /* the one true item: the contract really extends */
+    fire('deal'); k.news.unshift(`✍️ DONE DEAL: ${d.name || code} commits to ${teamName(k, t)} until ${until}.`); }
+  if (round >= 13 && !fired('shock')) { const top = teamIds(k).filter(t => t !== OWN_ID).sort((a, b) => carGap(k, a) - carGap(k, b)).slice(0, 3);
+    const cand = seatedCodes(k).filter(code => { const t = teamOf2(code); return t && top.includes(t) === false && (drv(code) || {}).ovr >= 84 && tierRank(k, t) >= 4; });
+    if (cand[0] && top[0]) { const d = drv(cand[0]) || {}; fire('shock');
+      k.news.unshift(`🤯 Paddock whisper: ${d.name || cand[0]} to ${teamName(k, top[Math.floor(Math.random() * top.length)])} for ${k.year + 1}? Nobody is denying it.`); } }
+  if (round >= 15 && !fired('retire')) { const old = seatedCodes(k).map(code => drv(code)).filter(d => d && DB.age(d, k.year) >= 35 && !k.retired.includes(d.code)).sort((a, b) => DB.age(b, k.year) - DB.age(a, k.year))[0];
+    if (old) { fire('retire'); k.news.unshift(`⏳ ${old.name} is weighing up retirement at ${DB.age(old, k.year)}, say those close to him.`); } }
+}
 function recordPaddockDuels(k, res, round, nm) {
   k.rivalries = k.rivalries || {};
   const by = {};
@@ -278,7 +300,7 @@ function process(k, c) {
   if (!c) return; const mk = myKey(c), mate = mateCode(k), SO = sprOpen(k, c), late = !k.spv;
   for (let r = k.proc || 0; r < c.results.length; r++) {
     SO.filter(s => s.round <= r + 1).forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: the sprint of a weekend counts before its Grand Prix */
-    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm); rivalryEvents(k, c, r + 1, nm); compWearRound(k, c, nm); /* s33a (s33d: + the rivalry events) */
+    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm); rivalryEvents(k, c, r + 1, nm); sillySeason(k, c, r + 1); compWearRound(k, c, nm); /* s33a (s33d: + rivalry events; s33e: + silly-season feed) */
     const te = k.techEvents && k.techEvents[String(k.year) + ':' + String(r + 1)] || [];
     te.forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.surprise ? `🚀 ${tn} breakthrough: ${x.part} delivers a surprise pace jump at ${nm}.` : `🔧 ${tn} brings a ${x.part} at ${nm}.`); if (x.penalty) k.news.unshift(`⚠️ ${tn}: ${x.code} takes a ${x.penalty}-place grid penalty for the new component.`); });
     (c.results[r].strategy || []).forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.swing > 0 ? `🧠 ${tn} nails the strategy at ${nm}; ${x.name} gains big time.` : `⏱️ ${tn} loses time in the pits at ${nm}; ${x.name}'s race is hurt.`); });
