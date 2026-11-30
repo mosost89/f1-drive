@@ -15,9 +15,9 @@ function homeTiles() {
   const rl = c && !c.over && window.Weekend && window.Weekend.resumeLabel ? window.Weekend.resumeLabel(c) : null; /* s30m: a weekend under way: "▶ Italy · Q2" under CHAMPIONSHIP (same tile, same look) */
   if (sub) sub.textContent = c && !c.over ? (rl ? `▶ ${window.Weekend.resumeTrack(c)} · ${rl}` : `Continue · R${c.i + 1}/${c.races.length}${(c.results || []).length && window.Champ ? ' · P' + window.Champ.myPos(c) : ''}`) : 'Your calendar, your grid';
   const k = LS.get('career', null), cs = $('#hmCarSub');
-  if (cs) cs.textContent = k ? `${k.mode === 'owner' ? 'Team owner' : 'Driver'} · ${k.year} · ${k.mode === 'owner' ? (k.extra && k.extra.name) || '' : (F.teamById(k.team) || {}).name || ''}` : 'Start as a rookie, or build your own F1 team.';
+  if (cs) cs.textContent = k ? `${k.mode === 'owner' ? 'Team owner' : 'Driver'} · ${k.year} · ${k.mode === 'owner' ? (k.extra && k.extra.name) || '' : (F.teamById(k.team) || {}).name || ''}` : 'Start as a rookie or a reserve, or build your own F1 team.' /* s33i */;
   const r = $('#hmRookie'), o = $('#hmOwner');
-  if (r && o) { if (k) { r.innerHTML = `CONTINUE <small>${esc(k.me && k.me.name || '')} ›</small>`; o.innerHTML = 'NEW CAREER <small>Rookie / owner ›</small>'; } else { r.innerHTML = 'ROOKIE <small>Cadillac seat ›</small>'; o.innerHTML = 'TEAM OWNER <small>12th team ›</small>'; } }
+  if (r && o) { if (k) { r.innerHTML = `CONTINUE <small>${esc(k.me && k.me.name || '')} ›</small>`; o.innerHTML = 'NEW CAREER <small>Rookie / reserve / owner ›</small>'; } else { r.innerHTML = 'DRIVER <small>Rookie or reserve ›</small>'; o.innerHTML = 'TEAM OWNER <small>12th team ›</small>'; } /* s33i */ }
   const t = F.teamById(S.team), me = S.me && S.me.on && S.me.name ? S.me : null, NUM = window.F1D.STW_NUM || {};
   const num = me && me.num ? me.num : NUM[t.codes[S.driver]] != null ? NUM[t.codes[S.driver]] : '';
   const nm = me ? me.name : t.drivers[S.driver];
@@ -55,7 +55,7 @@ on('#hmGarage', () => { garage = true; F.show('cars'); });
 on('#hmChamp', () => { garage = false; const c = LS.get('champ', null); if (c && !c.over && window.Champ) { window.Champ.KEY = 'champ'; window.Champ.next(); return; } S.mode = 'champ'; LS.set('mode', 'champ'); F.show('cars'); });
 on('#hmDrivers', () => F.show('drivers'));
 on('#hmSettings', () => F.show('settings'));
-on('#hmRookie', e => { e.stopPropagation(); window.Career && (LS.get('career', null) ? window.Career.hub() : window.Career.create('rookie')); });
+on('#hmRookie', e => { e.stopPropagation(); window.Career && (LS.get('career', null) ? window.Career.hub() : window.Career.newMenu()); }); /* s33i: a fresh player picks rookie OR reserve here */
 on('#hmOwner', e => { e.stopPropagation(); if (!window.Career) return; if (LS.get('career', null)) window.Career.newMenu(); else window.Career.create('owner'); });
 /* the car screen as a garage: NEXT reads DONE and goes home */
 { const nb = document.querySelector('#cars .bar .btn.primary'); if (nb) nb.addEventListener('click', e => { if (garage) { e.stopImmediatePropagation(); garage = false; F.show('home'); } }, true); }
