@@ -1396,6 +1396,34 @@ function relK(c) { const r = (c && c.team && RELIAB[c.team.id]) || 1.5; return M
 function relNorm() { const v = Object.values(RELIAB); if (!v.length) return 1; return v.reduce((a, r) => a + Math.pow(r, 1.6), 0) / v.length; }
 const MECH_TYPES = ['engine', 'gearbox', 'hydraulics', 'brakes', 'puncture'];
 const MECH_W = [0.26, 0.2, 0.16, 0.12, 0.26];
+/* s33b (the player, Nov 30, his Stage C spec): a mid-race mechanical issue can hit HIS car in a race he drives - but the car NEVER stops by
+   itself: no auto-DNF, no forced pit, no forced stop, ever. He feels it in how the car drives, the engineer says what they see and what
+   they would advise (pit, manage, or "stop the car on track right now"), and he decides. Top teams rare, backmarkers not; components he
+   kept past their life raise the odds (career.js passes the wear multiplier). The failures setting still gates it (Off = never). In career
+   the roll is seeded by the weekend, so the same Grand Prix re-entered rolls the same; outside career it rolls fresh. AI failures unchanged. */
+const PMECH = { off: 0, rare: 0.05, real: 0.1 }; // per driven race at average reliability (relK: a top car ~x0.6, a backmarker ~x2.4)
+const PMECH_W = { engine: 0.28, brakes: 0.24, gearbox: 0.22, hydraulics: 0.26 }; // no puncture (needs something on the track), no suspension (needs an impact)
+/* a serious failure he still drives: heavy but driveable. adv = the banner line, radio = the engineer's advice - advice only, his call. */
+const PSEV = {
+  engine: { a: 0.42, v: 0.6, smoke: true, adv: 'a big power loss · box to retire, or stop somewhere safe - your call', radio: 'The engine is letting go. We advise you stop the car, find a safe spot or box. Your call, but it will only get worse.' },
+  brakes: { a: 0.9, v: 0.86, brk: 0.32, adv: 'brake very early · advice: box to retire - your call', radio: 'The brakes are going. Brake very, very early. We would box and retire it. Your call.' },
+  gearbox: { a: 0.45, v: 0.66, low: 0.5, adv: 'stuck between gears · advice: box to retire - your call', radio: 'The gearbox is failing, it will not hold. We advise you box and retire it. Your call.' },
+  hydraulics: { a: 0.7, v: 0.8, steer: 0.5, brk: 0.55, adv: 'steering and brakes going heavy · advice: box to retire - your call', radio: 'Hydraulics are going, the steering and brakes will get heavy. We advise you box and retire. Your call.' },
+  suspension: { a: 0.5, v: 0.5, steer: 0.3, adv: 'the corner is broken · advice: stop somewhere safe - your call', radio: 'Suspension is broken. Stop the car somewhere safe. Your call.' },
+};
+function mechRoll(G, L) {
+  if (!G.pitOn || L < 2) return null; const P = G.player, base = PMECH[state.fail] || 0; if (!base || !P) return null;
+  const fc = CFX, u = k => ((fc ? hashF(fc.seed + '|pmech|' + fc.round + '|' + k) : Math.random() * 2 - 1) + 1) / 2;
+  let ch = base * relK(P); if (fc && CF_MECH) ch *= clamp(CF_MECH.k || 1, 1, 3);
+  if (u('go') >= Math.min(0.5, ch)) return null;
+  const W = Object.assign({}, PMECH_W), worst = fc && CF_MECH && CF_MECH.worst; // a worn part fails its own way
+  if (worst === 'pu' || worst === 'ers') W.engine *= 2; else if (worst === 'gb') W.gearbox *= 2;
+  let r = u('type') * (W.engine + W.brakes + W.gearbox + W.hydraulics), type = 'hydraulics';
+  for (const t in W) { r -= W[t]; if (r <= 0) { type = t; break; } }
+  const sev = u('sev') < 0.5; // half a problem he manages to the flag, half one the team would retire - his call either way
+  const T = G.T, N = T.N, lap = 2 + Math.floor(u('lap') * (L - 1)), e0 = (PIT.E0 || N * 0.9) - Math.round(150 / (T.step || 2)), hiF = lap === L ? clamp(e0 / N, 0.08, 0.9) : 0.92;
+  return { type, sev, at: (lap - 1 + 0.06 + u('at') * (hiF - 0.06)) * N };
+}
 function mechDebug() { try { const q = new URLSearchParams(location.search), t = q.get('fail') || LS.get('failDebug', ''); return t && (MECH[t] || t === 'random') ? { type: t, at: +(q.get('failAt') || LS.get('failDebugAt', 0) || 0) } : null; } catch (e) { return null; } }
 function mechPick() { let r = Math.random(), k = 0; for (; k < MECH_W.length - 1; k++) { r -= MECH_W[k]; if (r <= 0) break; } return MECH_TYPES[k]; }
 // when (race distance, in track samples) his failure strikes: lap 2 or later; on the final lap only well before the pit entry, so he can still reach the pits
@@ -1480,9 +1508,9 @@ function formCtxOf(champ) { if (!champ || !champ.career) return null; const roun
    careerSwing = the weekend's extra gap (negative = quicker): a seeded TEAM walk (hot/cold runs of races, +-0.9 % at most), a slow surge for the
    lower teams' drivers (+-0.8 % over an ~11-race period: the backmarker who finds pace for a few races or for the second half, like Max), and now
    and then (~1 round in 4-5) a WONDER weekend: one midfield or backmarker driver flies for a single round (-0.9 to -1.5 %). */
-let CFX = null, CF_FORM = null, CF_TECH = null, CF_ME = 0;
+let CFX = null, CF_FORM = null, CF_TECH = null, CF_ME = 0, CF_MECH = null; /* s33b: CF_MECH = { k, worst } - the issue odds his worn components add */
 function setFormCtx(fc) { CFX = fc || null; }
-function setCareerPace(o) { CF_FORM = o && o.form || null; CF_TECH = o && o.tech || null; CF_ME = o && o.me || 0; } /* s33a: me = the pace his worn components cost */
+function setCareerPace(o) { CF_FORM = o && o.form || null; CF_TECH = o && o.tech || null; CF_ME = o && o.me || 0; CF_MECH = o && o.mech || null; } /* s33a: me = the pace his worn components cost */
 function walkN(key, seed, round, per, amp) { const s = seed + '|' + key, sm = t => t * t * (3 - 2 * t), a = round / per, a0 = Math.floor(a), t = sm(a - a0);
   return amp * (hashF(s + '|' + per + '|' + a0) * (1 - t) + hashF(s + '|' + per + '|' + (a0 + 1)) * t); }
 function wonderOf(seed, round) { const h = hashF(seed + '|wond|' + round); if (h > -0.84) return null; /* ~1 round in 6 gets one (the player, Nov 29 10:49 PM: "a lower team podium is rare, a win much rarer": was ~1 in 4-5 with a bigger boost) */
@@ -2784,7 +2812,7 @@ const Game = {
       for (const c of ais) { if (!(Math.random() < pk * DNF.relMean * relK(c))) continue; /* s29b: x relK (steeper tier gap, same average) */
         const D = c.dm; D.dk = 1; if (c.isAI) D.mg = Math.random() < DNF.cpMg; D.cp = { at: Math.max(25, est * (0.08 + Math.random() * 0.72)), k: Math.random() < 0.7 ? 'e' : 'b' }; } }
     this.stS = null; this._stm = null; this._stScOn = false; this._stAg = null; this._stC = null; this.eng = null; this.engLog = []; this._stPP = null; /* s30w */ this.bx = null; document.body.classList.remove('pt-on'); this._ptOn = false; /* s30x */ this._thOn = thumbOn(this); document.body.classList.toggle('th-on', this._thOn); /* s30z */ this.stewQ = []; this.stewLog = []; this.stewJ = {}; this.stewMsgs = []; /* s24b */ this.replay = null; this.rpB = []; this.rpEv = []; this.okQ = null; this.red = null; this.rpDone = false; this.rpWant = null; this.rpLastT = null; this.reds = 0; this.rfSmkN = 0; /* s29d */ this.rfLapN = 0; this.cpMin = null; /* s29i */ this.rfMark = null; this.rfCue(null); /* s25d */ this.form = null; this.stGo = null; /* s28d */ { const pb = $('#pitBtn'); if (pb) pb.classList.remove('fmskip'); } /* s28b */ document.body.classList.remove('redflag'); { const ro = $('#rpOv'); if (ro) ro.classList.remove('on'); } this.rfJ = []; this.rfLog = window.__rfLog ? [] : null; this.big = null; if (isRace) { this.gridSlots = this.cars.map(c => ({ k: c.gridPos || 99, x: c.x, y: c.y, h: c.h, idx: c.idx, prog: c.prog, lap: c.lap })).sort((a, b) => a.k - b.k); this.plPlace(); /* s29j */ this.tglLog = []; this.crLog = []; this.woLog = []; this.pileInit(); this.bigInit(); this.tglInit(); } /* s23f */ /* s31d7: tglInit */ this.cars.forEach(c => { c.lkOK = !c.net; c.lock = 0; c.flat = 0; c.flatN = 0; c.lkN = 0; c._lkTy = null; c._bOn = false; }); this.lkProf = this.player && this.player.p ? speedProfile(this.T.R, this.player.p, true, AI_BR, 1.0) : null; this.lkTick = null; /* s23f lock-ups */ this.outT = null; this.cut = null; this.spec = null; this.skipping = false; this.aiSens = null; { const sb = $('#specBar'); if (sb) sb.classList.remove('on'); document.body.classList.remove('spect'); const so = $('#skipOv'); if (so) so.classList.remove('on'); }
-    if (isRace) { const dbg = mechDebug(); this.player.mechAt = dbg ? mechSchedule(this, L0, 'real', dbg) : null; } // a forced test failure (?fail=…) only; never a roll of the dice
+    if (isRace) { const dbg = mechDebug(); this.player.mechAt = dbg ? mechSchedule(this, L0, 'real', dbg) : mechRoll(this, L0); } /* s33b: ?fail=… forces a test failure; otherwise the reliability roll for a race he drives (never a sim, gated by the failures setting) */
     $('#pitBtn').classList.toggle('on', (isRace || isQ) && this.pitOn); $('#pitBtn').textContent = 'PIT'; $('#pitBtn').classList.remove('armed'); $('#pitPick').classList.remove('on'); { const bp = $('#boxPill'); if (bp) bp.classList.remove('on'); const mw = $('#mechWarn'); if (mw) mw.classList.remove('on', 'fix'); } this.pickK = null; this.pickWas = false; { const pc = $('#pitClock'); if (pc) pc.classList.remove('on'); }
     // ghost
     this.gkey = bestKey(def.id, this.classic ? 'c-' + this.classic.id : team.id); /* s30o: a classic car keeps its own best lap and ghost */
@@ -2887,7 +2915,7 @@ const Game = {
     for (let s = 0; s < sub; s++) {
       if (P.garage || P.cdPark) { P.vx = P.vy = 0; P.speed = 0; } else if (P.cdGl && !P.dnf) this.cdGlide(P, h); /* s30d */ else if (!P.dnf) stepCar(P, T, inp, h); else { P.vx *= 0.9; P.vy *= 0.9; P.speed = 0; }
       if (s === 0 && !P.dnf && !P.garage && !P.pitS && !P.finished && this.phase !== 'lights' && this.phase !== 'grid') { // s16: stuck off the road (behind a barrier, in a run-off, nose in a wall) for 3.5 s → the marshals put him back on the road
-        const offR = (P.offDist || 0) > HALF_W + 0.5; if (Math.abs(P.speed || 0) < 1.5 && offR) { P.pStuckT = (P.pStuckT || 0) + dt; if (P.pStuckT > 3.5) { P.pStuckT = 0; P.stuckT = 0; const i0 = P.idx; this.marshal(P); if (P.idx !== i0 || P.stuckT === 0) this.banner('🚩 MARSHALS<small>back on the road</small>', 1600); } } else P.pStuckT = 0; }
+        const offR = (P.offDist || 0) > HALF_W + 0.5; if (Math.abs(P.speed || 0) < 1.5 && offR && !(P.mech && !P.mech.fix && !P.mech.nurse)) { P.pStuckT = (P.pStuckT || 0) + dt; if (P.pStuckT > 3.5) { P.pStuckT = 0; P.stuckT = 0; const i0 = P.idx; this.marshal(P); if (P.idx !== i0 || P.stuckT === 0) this.banner('🚩 MARSHALS<small>back on the road</small>', 1600); } } else P.pStuckT = 0; } /* s33b: with a serious / retire-it problem, stopping off the road is him parking it (mechTick), not a job for the marshals */
       if (s === 0 && this.dnfs) this.cars.forEach(c => { if (c.dnf && (c !== P || (this.session === 'race' && !c.retiredPit)) && !c.net) { c.vx *= 0.85; c.vy *= 0.85; c.speed = 0; c.x += c.vx * dt; c.y += c.vy * dt; c.dnfT = (c.dnfT || 0) + dt;
         const onT = !c.cleared && Math.abs(latOf(T, c)) < HALF_W + 1.2; if (onT && c.dnfT > 6.5) c._lift = Math.min(3.2, (c.dnfT - 6.5) * 1.3); // s23e: a car stopped ON the track waits for the crane (under the safety car); one parked off it is pushed clear
         if (c.dnfT > (onT ? 9 : 1.5) && !c.cleared) { c._lift = 0; const i = c.idx, nx = -T.TY[i], ny = T.TX[i], lat = (c.x - T.X[i]) * nx + (c.y - T.Y[i]) * ny, sg = c.failSide || (lat >= 0 ? 1 : -1), D = T._d3, wall = D ? D.off[sg > 0 ? 0 : 1][i] - 1.3 : HALF_W + 4, o = Math.max(Math.min(HALF_W + 3, wall), Math.min(Math.abs(lat), wall)); c.x = T.X[i] + nx * sg * o; c.y = T.Y[i] + ny * sg * o; c.h = Math.atan2(T.TY[i], T.TX[i]) + sg * 0.35; c.cleared = true; }
@@ -4108,7 +4136,7 @@ const Game = {
   },
   deploySC(why) { if (this.red) return; /* s25d: never a SC / VSC while the race is suspended (a crash or debris on the lap to the grid) */
     const T = this.T, N = T.N, S = this.standings(), lead = S[0], L = this.raceLaps(), P = this.player, sc = this.sc;
-    const laps = L > 15 ? 2 : 1; Object.assign(sc, { on: true, gone: false, inLap: lead.lap + laps, laps, announced: false, d: lead.lap * N + lead.prog + 70, used: sc.used + 1, t0: this.time, tD: this.time, up: null, goneLap: null }); /* s31d4 (the player: "in a 15 lap race one car stopping on track why is there a safety car for 2 and a half laps"): at least 1 lap behind it up to 15 laps (was 2 from 4 laps on); tD = deployed, up = the leader picked up behind it */
+    const laps = L > 15 ? 2 : 1; Object.assign(sc, { on: true, gone: false, inLap: lead.lap + laps, laps, announced: false, d: lead.lap * N + lead.prog + 70, used: sc.used + 1, t0: this.time, tD: this.time, up: null, goneLap: null, minAt: this.time + (this.refLap || 60) * (why && why.dnf ? 1.6 : 0.8) }); /* s33b: a crashed car takes time to clear: at least ~1.6 reference laps out (0.8 for a stopped car with no crash) */ /* s31d4 (the player: "in a 15 lap race one car stopping on track why is there a safety car for 2 and a half laps"): at least 1 lap behind it up to 15 laps (was 2 from 4 laps on); tD = deployed, up = the leader picked up behind it */
     const fast = this.cars.filter(o => o.isAI && o.prof).sort((a, b) => (a.target || 1e9) - (b.target || 1e9))[0]; // the SC laps at a fixed share of a front-runner's pace, whoever leads
     sc.prof = fast ? fast.prof : aiProfile(T, lead.p || carParams(teamById('mercedes'))); sc.v = Math.max(15, lead.speed || 20); // joins at the leader's speed, then slows smoothly
     this.scOut(); /* s25c: the real car comes out of the pit exit (or, on a track without a pit lane, appears ahead of the leader as before) */
@@ -4196,7 +4224,7 @@ const Game = {
         if (sc.rf) this.ticker('🟢 The <b>SAFETY CAR</b> is in — the cars take their grid slots for the standing start'); else this.ticker('The <b>SAFETY CAR</b> is in the pit lane — ' + esc((lead && lead.code) || 'the leader') + ' controls the restart'); } } },
   scLaps(lead) { /* when the SC can come in: the track is clear, lapped cars have unlapped (FIA art. 55.13: "LAPPED CARS MAY NOW OVERTAKE"), at least a lap behind it */
     const sc = this.sc, N = this.T.N, ref = this.refLap || 60, L = this.raceLaps(); if (!sc.picked || sc.announced) return;
-    const pend = this.cars.some(c => c.dnf && !c.retiredPit && !c.gone && !c.cleared) || (this.debris || []).some(d => d.st < 2), ld = raceDist(lead, N);
+    const pend = this.cars.some(c => c.dnf && !c.retiredPit && !c.gone) || (this.debris || []).some(d => d.st < 2), ld = raceDist(lead, N); /* s33b (the player, Nov 30: "it stays out a realistic while, never track clear instantly"): a crashed car pushed to the side is still not recovered: the SC waits for the crane (gone), and never comes in before sc.minAt */
     if (!sc.unl && !pend && this.time - sc.t0 > ref * 0.45 && lead.lap < L) { const lapped = this.cars.filter(c => !c.dnf && !c.finished && !c.pitS && !c.garage && c.lap >= 1 && ld - raceDist(c, N) > N + 4);
       sc.unl = lapped.length ? 1 : 2; sc.unlT = this.time;
       if (lapped.length) { lapped.forEach(c => { if (c.isAI && !c.net) c.unl = true; }); this.ticker('🟨 <b>LAPPED CARS MAY NOW OVERTAKE</b> — ' + lapped.map(c => esc(c.code || '')).join(', '));
@@ -4206,7 +4234,7 @@ const Game = {
       if (!this.cars.some(c => c.unl)) sc.unl = 2; }
     if (sc.up == null && sc.ph === 'track' && sc.picked) { const f = this.scFirst(), g = f ? this.scGap(f) : 1e9; if (g < 1e8 && g * (this.T.step || 2) < 80) sc.up = this.time; } /* s31d4: the moment the leader is right behind it */
     const capL = L <= 15 ? SCB.capS : L < 40 ? SCB.capM : SCB.maxL, unlOK = sc.unl === 2 || lead.lap >= L - 1, upT = sc.up != null ? this.time - sc.up : -1;
-    const early = !sc.roll && lead.lap < L - 1, tightIn = early && !pend && unlOK && upT > ref * (sc.laps > 1 ? 0.75 : SCB.minUp) && this.scTight(L <= 15), capIn = early && !pend && (L >= 40 ? this.time - sc.t0 > ref * SCB.maxL && unlOK : upT > ref * capL || this.time - (sc.tD != null ? sc.tD : sc.t0) > ref * (capL + SCB.capD)); /* s31d4: in as soon as the car is cleared and the queue is bunched; a backup cap from the race length (SCB.capS ref laps behind it up to 15 laps, capM up to 39, counted from the pick-up of the leader, and never more than capS / capM + capD ref laps from the deployment, so ~2.5-3 laps at most in a 15-lap race; from 40 laps maxL, as before; the player chose "like irl": it waits for the queue) that never waits for the lapped cars; from the last-but-one lap the old rules (no restart forced into the final lap) */
+    const early = !sc.roll && lead.lap < L - 1 && this.time >= (sc.minAt || 0), tightIn = early && !pend && unlOK && upT > ref * (sc.laps > 1 ? 0.75 : SCB.minUp) && this.scTight(L <= 15), capIn = early && !pend && (L >= 40 ? this.time - sc.t0 > ref * SCB.maxL && unlOK : upT > ref * capL || this.time - (sc.tD != null ? sc.tD : sc.t0) > ref * (capL + SCB.capD)); /* s31d4: in as soon as the car is cleared and the queue is bunched; a backup cap from the race length (SCB.capS ref laps behind it up to 15 laps, capM up to 39, counted from the pick-up of the leader, and never more than capS / capM + capD ref laps from the deployment, so ~2.5-3 laps at most in a 15-lap race; from 40 laps maxL, as before; the player chose "like irl": it waits for the queue) that never waits for the lapped cars; from the last-but-one lap the old rules (no restart forced into the final lap) */
     if ((lead.lap >= sc.inLap - 1 && (tightIn || (this.time - sc.t0 > ref * (sc.laps > 1 ? 1.0 : 0.75) && !pend && unlOK && (sc.roll || lead.lap >= L - 1)))) || capIn) { sc.announced = true; sc.lt = false; /* s29d: not before the field is bunched up */
       if (sc.roll) { this.banner('ROLLING START<small>the safety car comes in this lap · the leader controls the restart</small>', 2800); this.ticker('🟨 <b>ROLLING START</b> — safety car in this lap'); }
       else this.banner('SAFETY CAR IN THIS LAP<small>its lights are out · get ready for the restart</small>', 2600); if (window.Radio) window.Radio.event('scIn', {}); } },
@@ -4679,17 +4707,12 @@ const Game = {
   dmNurse(c, type, why) { const P = this.player, Nk = NURSE[type] || NURSE.engine; if (c.term || c.dnf || c.finished) return; c.nurse = type; c.failCause = type; c.dnfWhy = why; /* s29b: keep going at reduced pace, no pit call */
     if (c === P) { if (P.mech && !P.mech.nurse) { if (P.pitS) return; this.mechClear(); } this.mechStart(type, { why, nurse: true }); return; }
     c.limp = false; c.retireIn = false; c.failing = null; c.failMode = null; c.mV = Nk.v; c.mA = Nk.a; this.ticker('<b>' + esc(c.code || '') + '</b> slowing — ' + type + ' problem (' + esc(why) + ') · nursing it'); },
-  dmTerminal(c, type, why) { const P = this.player, T = this.T; if (c.term || c.dnf) return; c.failCause = type; c.dnfWhy = why; c.term = { type, why, t0: this.time };
-    if (c !== P) { this.dmFail(c, type, why, 3); return; }
-    const lat = latOf(T, P), D3 = T._d3, room = sd => D3 ? D3.off[sd > 0 ? 0 : 1][P.idx] : HALF_W + 6; P.failSide = Math.abs(lat) > 0.8 ? Math.sign(lat) : (room(1) >= room(-1) ? 1 : -1);
-    P.failing = this.time; P.limp = false; P.retireIn = false; P.failMode = 'side'; this.pitReq = false; this.pitBtnLbl();
-    if (type === 'engine' || type === 'suspension' || type === 'gearbox') P.mA = 0; if (type === 'brakes') P.mBrk = 0.12; if (type === 'suspension') { P.mSteer = 0.25; }
-    P.mech = { type, t0: this.time, fix: false, lvl: 3 };
-    P._smk = true; if (window.View3D && window.View3D.smoke) window.View3D.smoke(P); /* s29d: every terminal stop smokes (and brings the red flag when he has stopped) */
-    const n = { engine: 'ENGINE BLOW-UP', brakes: 'TOTAL BRAKE FAILURE', suspension: 'SUSPENSION BROKEN', gearbox: 'GEARBOX FAILURE', hydraulics: 'HYDRAULICS FAILURE' }[type] || 'CAR STOPPING';
-    const w = $('#mechWarn'); if (w) { w.innerHTML = '⚠ ' + n + '<small>PULLING OVER</small>'; w.classList.remove('fix'); w.classList.add('on'); }
-    this.banner('💥 ' + n + '<small>' + esc(why) + ' · the car is stopping</small>', 3000);
-    if (window.Radio) window.Radio.say(type === 'engine' ? 'The engine has gone! Pull over, pull over and stop the car.' : type === 'brakes' ? 'No brakes! Lift, use the run-off, get it stopped safely.' : type === 'suspension' ? 'Suspension is broken. Pull over and stop the car.' : 'We have lost it. Pull over and stop the car.', { force: true }); },
+  dmTerminal(c, type, why) { const P = this.player; if (c.term || c.dnf) return; c.failCause = type; c.dnfWhy = why;
+    if (c !== P) { c.term = { type, why, t0: this.time }; this.dmFail(c, type, why, 3); return; }
+    /* s33b (the player, Nov 30: "the car NEVER automatically stops or auto-DNFs ... no forced stop, ever"): terminal for him = he still drives it.
+       An already-sick car that gets worse turns serious; the team advises, he decides (drive on, box to retire, or park it). */
+    if (P.mech) { if (!P.mech.sev) { const t = P.mech.type; this.mechClear(); this.mechStart(t, { why, sev: true }); } }
+    else this.mechStart(type, { why, sev: true }); },
   termInput(P, inp) { const T = this.T, N = T.N, v = Math.max(0, P.speed || 0), sd = P.failSide || 1, D3 = T._d3; // pull over: aim for the run-off on the chosen side, short of the wall
     const j = (P.idx + Math.round((8 + v * 0.55) / (T.step || 2))) % N, wall = D3 ? D3.off[sd > 0 ? 0 : 1][j] : HALF_W + 8, lat = sd * Math.max(HALF_W - 1, Math.min(HALF_W + 4, wall - 1.6));
     const ax = T.X[j] - T.TY[j] * lat, ay = T.Y[j] + T.TX[j] * lat; let a = Math.atan2(ay - P.y, ax - P.x) - P.h; while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI;
@@ -4725,22 +4748,23 @@ const Game = {
   // ---------- s22b: his car's mechanical failures ----------
   mechTick(dt) {
     const P = this.player, N = this.T.N; if (!P || P.dnf || P.finished || this.phase !== 'go') return;
-    if (P.mechAt && !P.mech && !P.pitS && P.lap >= 2 && (P.lap - 1) * N + P.prog >= P.mechAt.at) this.mechStart(P.mechAt.type);
+    if (P.mechAt && !P.mech && !P.pitS && P.lap >= 2 && (P.lap - 1) * N + P.prog >= P.mechAt.at) this.mechStart(P.mechAt.type, { sev: P.mechAt.sev });
     if (P.mech) { const M = MECH[P.mech.type], el = this.time - P.mech.t0;
       // engine: keeps losing a little more power, never below a crawl (the car always reaches the pits)
-      const Nk = P.mech.nurse ? NURSE[P.mech.type] : null; /* s29b: nursing it home */
-      if (P.mech.type === 'engine') P.mA = Nk ? Nk.a : Math.max(0.33, M.a - el * 0.004);
-      if (P.mech.type === 'gearbox') { const v = Math.max(0, P.speed || 0), Mg = Nk || M; P.mA = v < 25 ? Mg.low * Mg.a + 0.12 : Mg.a; }
+      const Nk = P.mech.nurse ? NURSE[P.mech.type] : null, Sv = !Nk && P.mech.sev ? PSEV[P.mech.type] : null; /* s29b: nursing it home; s33b: or driving a serious one */
+      if (P.mech.type === 'engine') P.mA = Nk ? Nk.a : Math.max(0.33, (Sv ? Sv.a : M.a) - el * 0.004);
+      if (P.mech.type === 'gearbox') { const v = Math.max(0, P.speed || 0), Mg = Nk || Sv || M; P.mA = v < 25 ? Mg.low * Mg.a + 0.12 : Mg.a; }
       if (!Nk && P.retireIn && !P.pitS && !M.fix && NURSE[P.mech.type] && this.nearEnd(P)) { const ty = P.mech.type, why = P.mech.why || P.dnfWhy || ''; P.mech = null; this.mechStart(ty, { why, nurse: true }); return; } /* s29b: limping to the box but the flag is closer: stay out and bring it home */
-      // the box call stays on: a terminal failure can't be waved off; past the entry it waits for the next lap
+      // the box call stays on: a serious failure can't be waved off; past the entry it waits for the next lap
       if (!P.pitS && !this.pitReq && (P.retireIn || (P.mech.fix && !P.mech.waved && P.lap < this.raceLaps()))) { this.pitReq = true; this.pitBtnLbl(); }
+      if (!P.mech.fix && !Nk && !P.pitS && Math.abs(P.speed || 0) < 1.5) { P.parkT = (P.parkT || 0) + dt; if (P.parkT > 4) { this.retire(P, P.failCause || P.mech.type); return; } } else P.parkT = 0; /* s33b: with a problem the team would retire, stopping IS his retirement - the only stop his car ever makes is his own */
       const w = $('#mechWarn'); if (w && !w.classList.contains('on')) w.classList.add('on'); }
   },
   mechStart(type, o) { o = o || {};
     const P = this.player, M = MECH[type] || MECH.engine; if (!P || P.dnf || P.mech) return;
-    if (!o.nurse && !M.fix && NURSE[type] && this.nearEnd(P)) o = Object.assign({}, o, { nurse: true }); /* s29b: near the flag a failing car is nursed home, never boxed */
+    if (!o.nurse && !M.fix && NURSE[type] && (this.nearEnd(P) || o.sev === false)) o = Object.assign({}, o, { nurse: true }); /* s29b: near the flag a failing car is nursed home, never boxed; s33b: a manageable rolled issue is managed, not boxed */
     const Nk = o.nurse ? NURSE[type] || NURSE.engine : null; if (Nk) { P.nurse = type; }
-    if (!Nk && M.smoke && this.session === 'race') { this.dmTerminal(P, type, o.why || 'blown'); return; } /* s29d: a smoking engine never limps round the lap: the car stops on track */
+    if (!Nk && (o.sev || M.smoke) && this.session === 'race') { this.mechSevere(type, o); return; } /* s33b: a serious one he still drives - his car never stops by itself; the team advises, he decides */
     P.mechAt = null; P.mech = { type, t0: this.time, fix: !!M.fix, lvl: Nk ? (type === 'engine' || type === 'brakes' ? 2 : 1) : M.fix ? 1 : 2, why: o.why || null, nurse: !!Nk }; if (o.why) P.dnfWhy = o.why;
     const Mv = Nk || M; P.mA = Mv.a; P.mV = Mv.v; P.mBrk = Mv.brk || 1; P.mSteer = Mv.steer || 1; P.mGrip = M.grip || 1; P.mPull = M.pull ? (Math.random() < 0.5 ? -1 : 1) * M.pull : 0;
     P.failCause = type; P.limp = !Nk; // the field may pass a limping car under the safety car
@@ -4756,6 +4780,16 @@ const Game = {
     if (window.Radio) { try { window.Radio.say(rt, { force: true }); } catch (e) {} }
     if (window.Sfx && window.Sfx.radio) try { window.Sfx.radio(); } catch (e) {}
   },
+  mechSevere(type, o) { o = o || {}; const P = this.player, M = MECH[type] || MECH.engine, S = PSEV[type] || PSEV.engine; /* s33b: a serious failure he still drives (the car never stops by itself) */
+    if (!P || P.dnf) return; if (P.mech) { if (P.mech.sev) return; this.mechClear(); } /* a second problem on a sick car makes it serious */
+    P.mechAt = null; P.mech = { type, t0: this.time, fix: false, lvl: 3, sev: true, why: o.why || null }; if (o.why) P.dnfWhy = o.why;
+    P.failCause = type; P.limp = true; P.nurse = null; P.retireIn = true; this.pitReq = true; this.pitBtnLbl(); /* pitting retires it - HIS choice; the box call is advice */
+    P.mA = S.a; P.mV = S.v; P.mBrk = S.brk || 1; P.mSteer = S.steer || 1; P.mGrip = 1; P.mPull = 0;
+    if (S.smoke && window.View3D && window.View3D.smoke) window.View3D.smoke(P);
+    const w = $('#mechWarn'); if (w) { w.innerHTML = '⚠ ' + M.n + (o.why ? ' (' + esc(o.why) + ')' : '') + '<small>ADVICE: BOX TO RETIRE / STOP SAFELY - YOUR CALL</small>'; w.classList.remove('fix'); w.classList.add('on'); }
+    this.banner('⚠ ' + M.n + (o.why ? ' (' + esc(o.why) + ')' : '') + '<small>' + esc(S.adv) + '</small>', 3200);
+    if (window.Radio) { try { window.Radio.say(S.radio, { force: true }); } catch (e) {} }
+    if (window.Sfx && window.Sfx.radio) try { window.Sfx.radio(); } catch (e) {} },
   mechClear() { const P = this.player; if (!P) return; P.mech = null; P.nurse = null; /* s29b */ P.mA = P.mV = P.mBrk = P.mSteer = P.mGrip = 1; P.mPull = 0; P.limp = false; P.retireIn = false; P.failCause = null; const w = $('#mechWarn'); if (w) w.classList.remove('on', 'fix'); },
   retireGarage(c) { // limped back: the crew pushes it into the garage, out of the race
     const s = this.parkSpot(c); Object.assign(c, { dnf: c.failCause || 'engine', retiredPit: true, cleared: true, pitS: null, retireIn: false, limp: false, idx: s.i, x: s.x, y: s.y, h: s.h, vx: 0, vy: 0, speed: 0, dnfT: 9 }); this.dnfs++;
@@ -6268,6 +6302,6 @@ if (state.cam !== 'top') { const go = () => load3D(); if ('requestIdleCallback' 
 // expose for tests
 { const nb = $('#bnat'); if (nb) { const lbl = () => { nb.innerHTML = Builder.nat && FL() ? FL().img(Builder.nat) + ' ' + esc(Builder.nat) : '🏁 Country'; };
   nb.addEventListener('click', () => pickCountry(Builder.nat || '', c => { Builder.nat = c; lbl(); })); Builder.natLbl = lbl; } }
-window.F1D = { classicParams, classicOf, CL_K, /* s30o */ classicGroups, contOf, /* s30j */ rlProf, TRACK_REV, FLAT_X, flatX, sampleF, gnd, gndOff, gndCands, /* s29s */ /* s29r: test hooks */ trackTurns, /* s28r: the stats rules count the turns of his own tracks */ clearTrackRecords, Ed, MapB, edNear, edPath, edCpsFrom, customPit, edCrossings, setBMode, BUILD_R, tyreLife, wearKFor, wxWear, tyCls, WEAR_CLIFF, ttStep, TTW, TTK, ttStart, ttAvg, ttAmb, ttGrip, applyGrid, gridNow, gridSig, REAL_TEAMS, DRV_GAP, STW_NUM, TEAM_TRAIT, realSeatOf, DRYL, LKC, lockGo, gapK, get DIFF_Q() { return DIFF_Q; }, DMK, DMG_SENS, WNAME, dmNew, dmFx, makeCar, puddlesOf, turnNumbers, setPaceFix: o => { PACE_FIX = o || {}; }, paceFix, MECH, MECH_CHANCE, mechSchedule, mechDebug, failNow: t => Game.mechStart(t || 'engine'), lanePt, laneFree, surfZ, hTer, laneZd, carLaneZ, relaxTight, TRACK_RMIN, setSetup: o => { SETUP = Object.assign({ g: 1, v: 1 }, o); }, setupFor, TRACK_SETUP, refCache, humanK, get HARD_QUICKER() { return HARD_QUICKER; }, setHW: v => { HALF_W = v; }, setL1: o => { if (o.br != null) L1_BR = o.br; if (o.marg != null) L1_MARG = o.marg; if (o.gap != null) L1_GAP = o.gap; }, STS, widthFor, stepCar, nearest, gripAt, brkAt, dragK, KMH, hAt, heAt, simLap, aiCar, factorFor, cleanLap, get SETUP() { return SETUP; }, FEATURES, featureList, pickCountry, trackTitle, trackFull, trackFlagHTML, trackNatOf, flagImg, carNat, keyNat, playerNat, myTracks, get TL_LIMIT() { return TL_LIMIT; }, wxLine, wxWeekend, wxGrip, wxBest, get WXW() { return WXW; }, sidxOf: sidx, gripOf, newWeekend, formWalk, formCtxOf, setFormCtx, setCareerPace, careerSwing, wonderOf, paceGap, trackType, CAR_GAP, RELIAB, TLW, STW, DNF, TOD, TOD_NAME, todFor, todReal, trackTempFor, FP_LEN, SPRINT_ROUNDS, SPRINT_PTS, sprintLaps, careerParams, LAPS_FULL, LAP_OPTS, REAL_LAPS, fullLaps, lapsFor, lapsLabel, lapOptsHTML, lenInc, lenLapK, loadPodium, PIT, PIT_TRACK, pitLat, pitHalf, setupPit, TRACK_FIX, boxIdx, TYRE, racingLine, cleanLap, myName, renderHome, trackById, TRACKS, Game, load3D, get HALF_W() { return HALF_W; }, groundFor, simLap, trackRef, calibrateField, aiInput2, smZonesOf, PU, carParams, teamById, allDrivers, ratingGap, LS, fmt, esc, buildGrid, DIFF, setRefK: k => { REF_K = k; }, Builder, MapB, setBMode, state, TEAMS, show, buildTrack, speedProfile, aiInput, trackById };
+window.F1D = { classicParams, classicOf, CL_K, /* s30o */ classicGroups, contOf, /* s30j */ rlProf, TRACK_REV, FLAT_X, flatX, sampleF, gnd, gndOff, gndCands, /* s29s */ /* s29r: test hooks */ trackTurns, /* s28r: the stats rules count the turns of his own tracks */ clearTrackRecords, Ed, MapB, edNear, edPath, edCpsFrom, customPit, edCrossings, setBMode, BUILD_R, tyreLife, wearKFor, wxWear, tyCls, WEAR_CLIFF, ttStep, TTW, TTK, ttStart, ttAvg, ttAmb, ttGrip, applyGrid, gridNow, gridSig, REAL_TEAMS, DRV_GAP, STW_NUM, TEAM_TRAIT, realSeatOf, DRYL, LKC, lockGo, gapK, get DIFF_Q() { return DIFF_Q; }, DMK, DMG_SENS, WNAME, dmNew, dmFx, makeCar, puddlesOf, turnNumbers, setPaceFix: o => { PACE_FIX = o || {}; }, paceFix, MECH, MECH_CHANCE, mechSchedule, mechRoll, mechDebug, failNow: t => Game.mechStart(t || 'engine'), lanePt, laneFree, surfZ, hTer, laneZd, carLaneZ, relaxTight, TRACK_RMIN, setSetup: o => { SETUP = Object.assign({ g: 1, v: 1 }, o); }, setupFor, TRACK_SETUP, refCache, humanK, get HARD_QUICKER() { return HARD_QUICKER; }, setHW: v => { HALF_W = v; }, setL1: o => { if (o.br != null) L1_BR = o.br; if (o.marg != null) L1_MARG = o.marg; if (o.gap != null) L1_GAP = o.gap; }, STS, widthFor, stepCar, nearest, gripAt, brkAt, dragK, KMH, hAt, heAt, simLap, aiCar, factorFor, cleanLap, get SETUP() { return SETUP; }, FEATURES, featureList, pickCountry, trackTitle, trackFull, trackFlagHTML, trackNatOf, flagImg, carNat, keyNat, playerNat, myTracks, get TL_LIMIT() { return TL_LIMIT; }, wxLine, wxWeekend, wxGrip, wxBest, get WXW() { return WXW; }, sidxOf: sidx, gripOf, newWeekend, formWalk, formCtxOf, setFormCtx, setCareerPace, careerSwing, wonderOf, paceGap, trackType, CAR_GAP, RELIAB, TLW, STW, DNF, TOD, TOD_NAME, todFor, todReal, trackTempFor, FP_LEN, SPRINT_ROUNDS, SPRINT_PTS, sprintLaps, careerParams, LAPS_FULL, LAP_OPTS, REAL_LAPS, fullLaps, lapsFor, lapsLabel, lapOptsHTML, lenInc, lenLapK, loadPodium, PIT, PIT_TRACK, pitLat, pitHalf, setupPit, TRACK_FIX, boxIdx, TYRE, racingLine, cleanLap, myName, renderHome, trackById, TRACKS, Game, load3D, get HALF_W() { return HALF_W; }, groundFor, simLap, trackRef, calibrateField, aiInput2, smZonesOf, PU, carParams, teamById, allDrivers, ratingGap, LS, fmt, esc, buildGrid, DIFF, setRefK: k => { REF_K = k; }, Builder, MapB, setBMode, state, TEAMS, show, buildTrack, speedProfile, aiInput, trackById };
 renderHome();
 })();

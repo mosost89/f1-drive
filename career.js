@@ -101,7 +101,7 @@ function newSeasonObj(k) {
 
 /* ---------- entering / leaving ---------- */
 const C = window.Career = {
-  enter(k) { k = k || load(); if (!k) return null; useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k) }); /* s32z (s33a: + component wear) */ const c = season();
+  enter(k) { k = k || load(); if (!k) return null; useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k), mech: compRisk(k) }); /* s32z (s33a: + component wear; s33b: + the mid-race issue odds worn parts add) */ const c = season();
     if (c && !c.over) { c.gridCfg = gridCfg(k); if (k.mode === 'owner' && !mySeat(k)) { c.team = OWN_ID; c.driver = k.seat || 0; c.me = null; } else if (k.mode === 'owner' && k.me) { const s = mySeat(k); if (s && (!c.me || c.driver !== s.di)) { c.team = OWN_ID; c.driver = s.di; c.me = { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' }; } } /* s25e: back in the car */ saveSeason(c); F.applyGrid(c.gridCfg); } else if (c) F.applyGrid(c.gridCfg);
     CH().KEY = KEY; if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); return k; },
   leave() { if (DB.inCareer) leaveDB(); if (F.setCareerPace) F.setCareerPace(null); if (F.setFormCtx) F.setFormCtx(null); }, /* s32z */
@@ -204,6 +204,11 @@ const COMP = [
   { id: 'gb', name: 'Gearbox', max: 5, pen: 5, wear: [0.075, 0.1], loss: 0.0015 }];
 function comps(k) { if (!k.comp || typeof k.comp !== 'object') k.comp = {}; COMP.forEach(p => { const x = k.comp[p.id]; if (!x || typeof x.w !== 'number' || typeof x.n !== 'number') k.comp[p.id] = { w: 0, n: 1 }; }); return k.comp; }
 function compLoss(k) { const cm = comps(k); return COMP.reduce((a, p) => a + p.loss * Math.pow(clamp(cm[p.id].w, 0, 1), 2), 0); } /* the pace the worn parts cost, as a gap fraction */
+/* s33b (the player, Nov 30: worn kept components raise the odds of a mid-race problem): k = the issue-chance multiplier (1 = a fresh car, up to
+   ~2.6 with everything worn out), worst = the part most likely to cause it (a worn PU fails as an engine, a worn gearbox as a gearbox) */
+function compRisk(k) { const cm = comps(k); let m = 1, worst = null, ww = 0.55;
+  COMP.forEach(p => { const w = clamp(cm[p.id].w, 0, 1); if (w > 0.55) m += Math.min(0.65, (w - 0.55) * 1.5); if (w > ww) { ww = w; worst = p.id; } });
+  return { k: Math.min(2.6, Math.round(m * 100) / 100), worst }; }
 function compWearRound(k, c, nm) { const cm = comps(k);
   COMP.forEach(p => { const x = cm[p.id], was = x.w; x.w = clamp(x.w + rnd(p.wear[0], p.wear[1]), 0, 1);
     if (was < 0.9 && x.w >= 0.9) k.news.unshift(`⚠️ Your ${p.name.toLowerCase()} is at ${Math.round(x.w * 100)}% at ${nm} - badly worn and costing pace. Fit a new one${x.n >= p.max ? ' (+' + p.pen + ' grid places, over the allocation)' : ''}.`); }); }
@@ -213,7 +218,7 @@ function compHTML(k, c) {
     return `<div class="row"><span>${p.name} <small style="color:#999">#${x.n}${x.n > p.max ? ' · over allocation' : ''}</small></span><span style="display:flex;align-items:center;gap:6px"><span class="cabar" style="display:inline-block;width:64px"><i style="width:${w}%;background:${colr}"></i></span><b>${w}%</b><button class="btn small xs" data-comp="${p.id}" title="Fit a new ${p.name.toLowerCase()}">NEW${x.n >= p.max ? ' +' + p.pen : ''}</button></span></div>`; }).join('');
   const pend = k.compPen && k.compPen.n ? `<div class="row"><span>Pending grid penalty</span><b style="color:#ff5a4f">${k.compPen.n} places · ${esc((k.compPen.parts || []).join(', '))}</b></div>` : '';
   const loss = compLoss(k);
-  return `<div class="capanel" style="--a:#ff8700"><h4>Car components</h4>${rows}${pend}<div class="row"><span>Pace lost to wear</span><b>${loss < 0.0002 ? 'none' : '≈ ' + (loss * 80).toFixed(1) + ' s/lap'}</b></div><small style="color:#999;font-size:10px">Free changes left this season: ${COMP.map(p => Math.max(0, p.max - cm[p.id].n) + ' ' + p.name.toLowerCase()).join(' · ')}. Over that, a new part is a grid penalty.</small></div>`;
+  return `<div class="capanel" style="--a:#ff8700"><h4>Car components</h4>${rows}${pend}<div class="row"><span>Pace lost to wear</span><b>${loss < 0.0002 ? 'none' : '≈ ' + (loss * 80).toFixed(1) + ' s/lap'}</b></div><small style="color:#999;font-size:10px">Free changes left this season: ${COMP.map(p => Math.max(0, p.max - cm[p.id].n) + ' ' + p.name.toLowerCase()).join(' · ')}. Over that, a new part is a grid penalty. Worn parts also make a mid-race problem more likely.</small></div>`;
 }
 function updateForm(k, res) {
   k.form = k.form || {};
