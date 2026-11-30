@@ -45,7 +45,9 @@ function expPos(k, id) { return Math.min(teamIds(k).length * 2, 2 * tierRank(k, 
 function repNeed(k, id) { const r = tierRank(k, id), n = teamIds(k).length; return Math.round(clamp(12 + 66 * Math.pow((n - r) / (n - 1), 0.9), 0, 80)); }
 function teamName(k, id) { return id === OWN_ID ? (k.extra && k.extra.name) || 'My Team' : F.teamById(id).name; }
 function teamCol(k, id) { const t = id === OWN_ID ? k.extra : F.REAL_TEAMS.find(x => x.id === id); if (!t) return '#888'; return t.c1 === '#151515' || t.c1 === '#1B2A6B' ? t.c2 : t.c1; }
-function expectText(k, id) { const e = expPos(k, id); return e <= 2 ? 'win the title' : e <= 4.5 ? 'win races' : e <= 7 ? 'podiums' : e <= 11 ? 'regular points' : e <= 15 ? 'fight for points' : e <= 19 ? 'beat the backmarkers' : 'beat your teammate, grab a point'; }
+function expectText(k, id, ease) { const e = expPos(k, id) + (ease || 0) * 2; /* s33c: a negotiated ease moves the band */
+  return e <= 2 ? 'win the title' : e <= 4.5 ? 'win races' : e <= 7 ? 'podiums' : e <= 11 ? 'regular points' : e <= 15 ? 'fight for points' : e <= 19 ? 'beat the backmarkers' : 'beat your teammate, grab a point'; }
+function expEaseOf(k, team) { return k.expEase && k.expEase.team === team ? (k.expEase.n || 0) * 2 : 0; } /* s33c: positions the team forgives him, from his negotiated contract */
 
 /* ---------- own team car (owner) ---------- */
 function eng(k) { return ENGINES.find(e => e.id === (k.owner && k.owner.engine)) || ENGINES[4]; }
@@ -119,7 +121,8 @@ const C = window.Career = {
   applyGridPenalties: applyCareerGridPenalties,
   expOf: team => { const k = load(); return k ? expPos(k, team) : null; }, /* s30j: the driver rating (archive.js) reads what a career car is expected to get */
   sprints: () => { const k = load(); return k ? (k.hist || []).filter(h => Array.isArray(h.spr)).map(h => ({ year: h.year, t0: h.t0 || null, team: h.team, spr: h.spr })) : []; }, /* s30j: finished seasons' sprints */
-  /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); }, _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
+  /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); },
+  _save: k => save(k), _offers: when => { const k = load(); makeOffers(k, when || 'end'); save(k); return k.offers; }, _neg: (i, lever) => negPush(load(), i, lever), _accept: i => acceptOffer(load(), i), _expEase: () => load().expEase || null, _exp: team => { const k = load(); return expPos(k, team) + expEaseOf(k, team); }, _uiOffers: () => { drawOffers(load()); return body().innerHTML; }, _uiNeg: i => { drawNeg(load(), i); return body().innerHTML; }, /* s33c: the negotiation test hooks */ _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
 };
 
 /* ---------- per-round processing: reputation, head-to-head, your skill, money, offers ---------- */
@@ -257,7 +260,7 @@ function process(k, c) {
       const best = res.filter(x => x.team === OWN_ID && x.pos).sort((a, b) => a.pos - b.pos)[0], e = expPos(k, OWN_ID); if (best) k.rep = clamp(k.rep + (e - best.pos) * 0.35 + (best.pos <= 10 ? 1.5 : 0) + (best.pos <= 3 ? 3 : 0), 0, 100);
       if (best && best.pos <= 3) k.news.unshift(`${nm}: P${best.pos} for ${k.extra.name}!`); }
     if (!me || k.mode === 'owner' && !c.me) continue;
-    const e = expPos(k, c.team), pos = me.pos || null, mr = mate ? res.find(x => x.key === mate) : null;
+    const e = expPos(k, c.team) + expEaseOf(k, c.team), pos = me.pos || null, mr = mate ? res.find(x => x.key === mate) : null; /* s33c: eased contract target counts every round */
     let d = pos ? clamp((e - pos) * 0.35, -4, 6) + (pos <= 10 ? 1.5 : 0) + (pos <= 3 ? 3 : 0) + (pos === 1 ? 4 : 0) : -2;
     if (mr) { const beat = !!pos && (!mr.pos || pos < mr.pos); d += beat ? 1 : -1; if (pos || mr.pos) k.h2h.r[beat ? 0 : 1]++; if (me.grid && mr.grid) k.h2h.q[me.grid < mr.grid ? 0 : 1]++; }
     if (k.mode === 'rookie') k.rep = clamp(k.rep + d, 0, 100);
@@ -373,6 +376,27 @@ function makeOffers(k, when) {
   if (!L.length && when === 'end' && !k.accepted) k.news.unshift('No offers from bigger teams this time. Beat your teammate and outscore the car to get noticed.');
 }
 
+/* ---------- s33c: contract negotiation ---------- */
+/* An offer can be pushed on length, salary and expectations. Every ask spends one patience; a failed ask spends it too.
+   Ask again with none left and the team walks: the offer is withdrawn. Big teams have short patience; teams far below his reputation want him more. */
+function negPatience(k, o) { return 2 + (tierRank(k, o.team) >= 8 ? 1 : 0) + (k.rep - repNeed(k, o.team) >= 15 ? 1 : 0); }
+function negChance(k, o) { return clamp(0.42 + (k.rep - repNeed(k, o.team)) * 0.015 + (tierRank(k, o.team) >= 8 ? 0.1 : 0), 0.15, 0.9); }
+function negPush(k, i, lever) {
+  const o = k.offers[i]; if (!o) return null;
+  if (o.neg && o.neg.left <= 0) { k.offers.splice(i, 1); k.news.unshift(`❌ ${teamName(k, o.team)} withdraws its offer - you pushed too hard.`); save(k); return { withdrawn: true }; }
+  o.neg = o.neg || { left: negPatience(k, o), yp: 0, sp: 0, ep: 0 };
+  const n = o.neg, ok = Math.random() < negChance(k, o);
+  if (ok) {
+    let what = '';
+    if (lever === 'years' && o.years < 4 && n.yp < 2) { o.years++; n.yp++; what = `a seat for ${o.year + 1}${o.years > 1 ? '–' + (o.year + o.years) : ''}`; }
+    else if (lever === 'salary' && n.sp < 3) { o.salary = Math.round(o.salary * 1.15 * 10) / 10; n.sp++; what = `${money(o.salary)}/season`; }
+    else if (lever === 'expect' && n.ep < 2) { o.expEase = (o.expEase || 0) + 1; n.ep++; what = `target: ${expectText(k, o.team, o.expEase)}`; }
+    else return { ok: false, capped: true }; /* that lever is maxed: no ask spent */
+    n.left--; save(k); return { ok: true, what, left: n.left };
+  }
+  n.left--; save(k); return { ok: false, left: n.left };
+}
+
 /* ---------- simulated sessions ---------- */
 function simOrder(k, entries, def, quali, sprint) {
   return entries.map(e => { const d = drv(e.code) || {}, cons = (e.me ? (k.me || {}).ovr : d.consistency) || 75;
@@ -429,7 +453,7 @@ function seasonEnd(k, c) {
   try { h.pod = c.results.filter(r => { const x = (r.res || []).find(q => q.key === mk); return x && x.pos && x.pos <= 3; }).length; h.num = (c.me && c.me.num) || (k.me && k.me.num) || null; h.mode = k.mode; h.races = c.results.length; h.t0 = c.t0 || null; h.spr = sprKeep(c); h.spod = h.spr.filter(x => x.p && x.p <= 3).length; /* s30j: his sprints stay after the season (trophy room buckles, driver rating) */
     if (c.t0 && window.F1Archive) h.poles = window.F1Archive.hist().filter(r => r && r.champ && !r.champ.cid && r.ts >= c.t0 && r.poleMe).length; } catch (e) {}
   k.hist.push(h);
-  if (k.mode === 'rookie') { const e = expPos(k, k.team); k.rep = clamp(k.rep + (e - (myPos || 22)) * 0.8 + (myPos === 1 ? 15 : 0), 0, 100); makeOffers(k, 'end'); }
+  if (k.mode === 'rookie') { const e = expPos(k, k.team) + expEaseOf(k, k.team); k.rep = clamp(k.rep + (e - (myPos || 22)) * 0.8 + (myPos === 1 ? 15 : 0), 0, 100); makeOffers(k, 'end'); } /* s33c: eased target counts at the season review too */
   else { const n = teamIds(k).length, prize = Math.round((48 - (tPos - 1) * (38 / (n - 1))) * 10) / 10, sp = Math.round((3 + 0.05 * (c.tpts[OWN_ID] || 0) + k.rep * 0.04) * 10) / 10;
     k.owner.budget = Math.round((k.owner.budget + prize + sp) * 10) / 10; k.owner.income.push({ year: k.year, prize, sp, tpos: tPos }); k.news.unshift(`Season over: ${k.extra.name} P${tPos} in the constructors' · prize money ${money(prize)} + sponsors ${money(sp)}.`);
     k.rep = clamp(k.rep + (expPos(k, OWN_ID) / 2 - tPos) * 2 + 4, 0, 100);
@@ -453,6 +477,7 @@ function nextSeason(k) {
   const news = []; k.comp = null; comps(k); k.compPen = null; /* s33a: every season starts on fresh components */ k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
   if (k.mode === 'rookie' && k.accepted) { const a = k.accepted, s = mySeat(k), out = k.seats[a.team][a.di];
     k.seats[a.team][a.di] = 'ME'; if (s) k.seats[s.team][s.di] = out; k.team = a.team; k.seat = a.di; if (out) k.ct[out] = { until: k.year + 1, salary: (drv(out) || {}).salary || 1 };
+    k.expEase = a.expEase ? { team: a.team, n: a.expEase } : null; /* s33c: the negotiated target travels with the contract */
     news.push(`You join ${teamName(k, a.team)} for ${k.year}. ${(drv(out) || {}).name || out} takes your old seat at ${s ? teamName(k, s.team) : ''}.`); k.accepted = null; }
   k.offers = [];
   if (k.mode === 'owner') (k.seats[OWN_ID] || []).forEach((x, i) => { if (!x || x === 'ME') return; const ct = k.ct[x]; if (ct && ct.until < k.year) { k.seats[OWN_ID][i] = null; news.push(`${(drv(x) || {}).name} leaves ${k.extra.name}${ct.rival ? ' for ' + teamName(k, ct.rival) : ''}.`);
@@ -551,15 +576,47 @@ function drawGrid(k) {
     <div class="cabtns"><button class="btn big" id="caBack">‹ BACK</button></div></div>`;
   bindHome(); $('#caBack').onclick = () => draw();
 }
+let negMsg = null; /* s33c: the last thing a team said in the talks, shown on the offers screens */
+function acceptOffer(k, i) { const o = k.offers[i]; if (!o) return; k.accepted = { team: o.team, di: o.di, expEase: o.expEase || 0, years: o.years, salary: o.salary }; /* s33c: negotiated terms travel with the signature */
+  k.news.unshift(`✍️ You sign for ${teamName(k, o.team)} from ${o.year + 1}.`); k.offers = []; negMsg = null; save(k); draw(); }
 function drawOffers(k) {
   body().innerHTML = `<div class="ca">${head(k, 'CONTRACT OFFERS', 'reputation ' + Math.round(k.rep) + '/100')}
-    ${k.offers.map((o, i) => `<div class="caoffer" style="--tc:${teamCol(k, o.team)}"><div class="t"><b>${esc(teamName(k, o.team))}</b><small>Seat for ${o.year + 1}${o.years > 1 ? '–' + (o.year + o.years) : ''} · replaces ${esc((drv(o.out) || {}).name || o.out)} · car ${tierRank(k, o.team)}/11 · target: ${esc(expectText(k, o.team))} · ${money(o.salary)}/season · ${o.when === 'mid' ? 'mid-season offer' : 'end-of-season offer'}</small></div>
-      <button class="btn primary" data-a="${i}">ACCEPT</button><button class="btn" data-d="${i}">DECLINE</button></div>`).join('') || '<p style="color:#aaa">No offers right now.</p>'}
-    <p style="color:#999;font-size:11px">Accepting moves you to the new team next season. Your current team keeps you until then.</p>
+    ${negMsg ? `<div class="capanel" style="--a:${negMsg.ok ? '#3bd16f' : '#e10600'}"><div class="canews">${esc(negMsg.t)}</div></div>` : ''}
+    ${k.offers.map((o, i) => `<div class="caoffer" style="--tc:${teamCol(k, o.team)}"><div class="t"><b>${esc(teamName(k, o.team))}</b><small>Seat for ${o.year + 1}${o.years > 1 ? '–' + (o.year + o.years) : ''} · replaces ${esc((drv(o.out) || {}).name || o.out)} · car ${tierRank(k, o.team)}/11 · target: ${esc(expectText(k, o.team, o.expEase || 0))} · ${money(o.salary)}/season · ${o.when === 'mid' ? 'mid-season offer' : 'end-of-season offer'}</small></div>
+      <button class="btn primary" data-a="${i}">ACCEPT</button><button class="btn" data-n="${i}">NEGOTIATE</button><button class="btn" data-d="${i}">DECLINE</button></div>`).join('') || '<p style="color:#aaa">No offers right now.</p>'}
+    <p style="color:#999;font-size:11px">Accepting moves you to the new team next season. Your current team keeps you until then. Negotiate to improve the terms - push too hard and the team walks.</p>
     <div class="cabtns"><button class="btn big" id="caBack">‹ BACK</button></div></div>`;
-  bindHome(); $('#caBack').onclick = () => draw();
-  body().querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const kk = load(), o = kk.offers[+b.dataset.a]; kk.accepted = { team: o.team, di: o.di }; kk.news.unshift(`✍️ You sign for ${teamName(kk, o.team)} from ${o.year + 1}.`); kk.offers = []; save(kk); draw(); });
-  body().querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const kk = load(), o = kk.offers.splice(+b.dataset.d, 1)[0]; kk.news.unshift(`You turn down ${teamName(kk, o.team)}.`); save(kk); drawOffers(kk); });
+  bindHome(); $('#caBack').onclick = () => { negMsg = null; draw(); };
+  body().querySelectorAll('[data-a]').forEach(b => b.onclick = () => acceptOffer(load(), +b.dataset.a));
+  body().querySelectorAll('[data-n]').forEach(b => b.onclick = () => drawNeg(load(), +b.dataset.n));
+  body().querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const kk = load(), o = kk.offers.splice(+b.dataset.d, 1)[0]; kk.news.unshift(`You turn down ${teamName(kk, o.team)}.`); negMsg = null; save(kk); drawOffers(kk); });
+}
+/* s33c: the talks screen: three asks, their mood, accept or walk away */
+function drawNeg(k, i) {
+  const o = k.offers[i]; if (!o) { negMsg = null; return drawOffers(k); }
+  const n = o.neg, left = n ? n.left : negPatience(k, o), tn = teamName(k, o.team);
+  const mood = left >= 3 ? 'They want you and are listening.' : left === 2 ? 'They are listening.' : left === 1 ? 'Their patience is wearing thin.' : 'One more ask and they walk.';
+  body().innerHTML = `<div class="ca">${head(k, 'CONTRACT TALKS', esc(tn) + ' · reputation ' + Math.round(k.rep) + '/100')}
+    <div class="caoffer" style="--tc:${teamCol(k, o.team)}"><div class="t"><b>${esc(tn)}</b><small>Seat for ${o.year + 1}${o.years > 1 ? '–' + (o.year + o.years) : ''} · ${money(o.salary)}/season · target: ${esc(expectText(k, o.team, o.expEase || 0))}</small></div></div>
+    <div class="capanel"><h4>Their mood</h4><div class="canews">${mood}</div></div>
+    ${negMsg ? `<div class="capanel" style="--a:${negMsg.ok ? '#3bd16f' : '#e10600'}"><div class="canews">${esc(negMsg.t)}</div></div>` : ''}
+    <div class="cabtns">
+      ${o.years < 4 && !(n && n.yp >= 2) ? '<button class="btn" id="ngY">📅 ASK +1 YEAR</button>' : ''}
+      ${!(n && n.sp >= 3) ? '<button class="btn" id="ngS">💰 ASK MORE MONEY</button>' : ''}
+      ${!(n && n.ep >= 2) ? '<button class="btn" id="ngE">🎯 ASK EASIER TARGET</button>' : ''}
+      <button class="btn primary" id="ngA">✍️ ACCEPT TERMS</button>
+      <button class="btn big" id="ngB">‹ BACK TO OFFERS</button></div></div>`;
+  bindHome();
+  const push = lever => { const r = negPush(load(), i, lever);
+    if (!r) { negMsg = null; return drawOffers(load()); }
+    if (r.withdrawn) { negMsg = { ok: false, t: `❌ ${tn} withdraws its offer - you pushed too hard.` }; return drawOffers(load()); }
+    if (r.capped) { negMsg = { ok: false, t: `${tn} will not move further on that.` }; return drawNeg(load(), i); }
+    negMsg = { ok: r.ok, t: r.ok ? `${tn} agrees: ${r.what}.` : `${tn} says no.${(r.left || 0) <= 0 ? ' That was their last answer - push again and they walk.' : ''}` };
+    drawNeg(load(), i); };
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  on('#ngY', () => push('years')); on('#ngS', () => push('salary')); on('#ngE', () => push('expect'));
+  on('#ngA', () => acceptOffer(load(), i));
+  on('#ngB', () => { negMsg = null; drawOffers(load()); });
 }
 function drawSeasonEnd(k, c) {
   const h = k.hist[k.hist.length - 1] || {}, D = rankD(c).slice(0, 5), own = k.mode === 'owner', inc = own ? k.owner.income[k.owner.income.length - 1] || { prize: 0, sp: 0, tpos: 0 } : null;
