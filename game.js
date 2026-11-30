@@ -1741,7 +1741,7 @@ function calibrateField(G, T) {
     ai.forEach(c => racePaceLap(G, T, c, 1));
   }
 }
-const RACE_SPREAD = 0.5, TOW = 1.035;
+const RACE_SPREAD = 0.5;
 const LAPX = 2; // s16: one real-size lap is about two of the old laps of race time; the race-length rules below run on these 'old-lap equivalents'
 function raceExtra(nL0) { // per-lap loss (fraction of a lap) of the slowest car once the race settles: 0 up to 5 (old) laps, then sized so he is lapped near halfway
   const nL = nL0 * LAPX; if (nL <= 5) return 0; const L = Math.max(3, 0.52 * nL), s1 = 0.1, b = 0.018, /* s15: sized for ~halfway (was 0.62) now the table's back of the field is slower */ A = Math.max(0, (1 - s1 - b * (L - 1)) / (L - 2));
@@ -1838,7 +1838,9 @@ function proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi) {
       c.pDefLap = c.lap; break; } }
   /* attack: a slower car ahead in my lane */
   const odd = o => o.failing || o.limp || o.spinUntil > now || o.mistUntil > now || o.wideUntil > now || (o.speed || 0) < v * 0.75 || o.blue; /* a car in trouble is driven round by the normal rules, never attacked */
-  if (c.pAtkT > now && c.pAtkO && !c.pAtkO.dnf && !c.pAtkO.pitS && !odd(c.pAtkO)) { const o = c.pAtkO, al = (o.x - c.x) * tx0 + (o.y - c.y) * ty0; if (al > -3 && al < 40) { const oL = (o.x - T.X[c.idx]) * nx + (o.y - T.Y[c.idx]) * ny, aim = clamp(oL + c.pAtkS * 3.4, -lim, lim); if (Math.abs(aim - oL) > 3.0 && proLaneClear(c, T, G, nx, ny, tx0, ty0, aim, o, -7, Math.max(30, v * 1.2))) return aim - R.off[ti]; } c.pAtkT = 0; }
+  if (c.pAtkT > now && c.pAtkO && !c.pAtkO.dnf && !c.pAtkO.pitS && !odd(c.pAtkO)) { const o = c.pAtkO, al = (o.x - c.x) * tx0 + (o.y - c.y) * ty0; if (al > -3 && al < 40) { const oL = (o.x - T.X[c.idx]) * nx + (o.y - T.Y[c.idx]) * ny, aim = clamp(oL + c.pAtkS * 3.4, -lim, lim); if (Math.abs(aim - oL) > 3.0 && proLaneClear(c, T, G, nx, ny, tx0, ty0, aim, o, -7, Math.max(30, v * 1.2))) return aim - R.off[ti]; } return null; }
+  // s33n: one committed attempt, then a short reset. Do not choose a fresh side every frame.
+  if (c.pAtkNext > now) return null;
   for (const o of G.cars) { if (o === c || o.dnf || o.pitS || o.cleared || o.finished || odd(o)) continue;
     const al = (o.x - c.x) * tx0 + (o.y - c.y) * ty0; if (al < 7.5 || al > Math.max(16, v * 0.9)) continue;
     const oL = (o.x - T.X[c.idx]) * nx + (o.y - T.Y[c.idx]) * ny; if (Math.abs(oL - myL) > 2.8) continue;
@@ -1847,7 +1849,7 @@ function proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi) {
     let sd = inside || (myL >= oL ? 1 : -1); if (Math.abs(clamp(oL + sd * 3.4, -lim, lim) - oL) < 3.0) sd = -sd; if (Math.abs(clamp(oL + sd * 3.4, -lim, lim) - oL) < 3.0) return null;
     if (o === G.player) return null; /* the player: the s30m block handles him */
     if (!proLaneClear(c, T, G, nx, ny, tx0, ty0, clamp(oL + sd * 3.4, -lim, lim), o, -8, Math.max(35, v * 1.4))) return null; /* the gap must be really there: nobody alongside or ahead in it */
-    c.pAtkO = o; c.pAtkS = sd; c.pAtkT = now + 2.5; c.pAtkN = (c.pAtkN || 0) + 1; return clamp(oL + sd * 3.4, -lim, lim) - R.off[ti]; }
+    c.pAtkO = o; c.pAtkS = sd; c.pAtkT = now + 2.5; c.pAtkNext = now + 3.3; c.pAtkN = (c.pAtkN || 0) + 1; return clamp(oL + sd * 3.4, -lim, lim) - R.off[ti]; }
   return null; }
 function aiInput2(c, T, G, skill) {
   const R = T.R, N = T.N, v = Math.max(0, c.speed || 0);
@@ -1865,7 +1867,7 @@ function aiInput2(c, T, G, skill) {
     const L1 = G.session === 'race' && !c.finished && c.lap <= 1 && c.prog < (G.l1End || 0) && !!c.prof1;
     const L1g = G.session === 'race' && !c.finished && c.lap <= 1 && !!c.prof1 && c.prog < (G.l1End || 0); // lap 1 through the first corners: 0.4 s nose-to-tail (s14: was the whole first lap)
     const keepLane = c.rejoinT > now; const S0 = G.stGo, stOn = !!(S0 && c.isAI && c.st && c.st.id === S0.id && !c.pitS && !c.finished && !c.failing && !c.blue && c.prog < S0.pA && now - S0.t0 < 45); /* s28d */ // a car rejoining after the marshals: hold my lane, merge only into clear space (s14: no longer on lap 1 — holding grid lanes into the first corner jammed the field)
-    let aLo = -1e9, aHi = 1e9, sqBy = null, queued = false, blocked = false, aEng = false; let tow = 1;
+    let aLo = -1e9, aHi = 1e9, sqBy = null, queued = false, blocked = false, aEng = false;
     const qPush = G.session === 'quali' && c.isAI && c.qMode === 'push';
     for (const o of G.cars) {
       if (o === c || o.cleared) continue;
@@ -1896,7 +1898,6 @@ function aiInput2(c, T, G, skill) {
       // really stopped / broken / spun: not a car crawling in a queue or through a slow corner
       const stopped = o.dnf || o.failing || (o.spinUntil > now) || (ov < 8 && ov < 0.5 * c.prof[o.idx] && !o.queued && (o.slowT || 0) > 1.2);
       if (along > 0 && along < 16 && Math.abs(dl) < 2.6 && ov < 10) queued = true;
-      if (G.session === 'race' && !L1g && along > 8 && along < 48 && Math.abs(dl) < 2.6 && !o.pitS) tow = TOW; // s14: slipstream behind another AI car on the straights: trains stay together
       if (along > 0 && Math.abs(dl) < 2.6) { const gapD = along - 6.3, m = 0.15 * v + 0.8; // never run into the back of a car: brake progressively, early enough
         cap = Math.min(cap, gapD > m ? ov + Math.sqrt(2 * 14 * (gapD - m)) : Math.max(0, ov - (m - gapD) * 0.5)); }
       if (di > 12) continue;
@@ -1912,7 +1913,7 @@ function aiInput2(c, T, G, skill) {
         if (di < 7) cap = Math.min(cap, Math.max(stopped ? 6 : 0, ov + (di - 2) * 1.2 * ag));
       }
     }
-    if (G.diff === 'pro' && !window.__s30wNoRC && c.isAI && G.session === 'race' && c.lap >= 2 && !c.pitS && !c.finished && !c.failing && !c.blue && !G.mp && !G.mpGuest && !(G.sc && G.sc.on) && !G.vsc && HALF_W > 3.0) { const pw = proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi); if (pw != null && want === 0) want = pw; } /* s30w */
+    if (G.diff === 'pro' && !window.__s30wNoRC && c.isAI && G.session === 'race' && c.lap >= 2 && !c.pitS && !c.finished && !c.failing && !c.blue && !G.mp && !G.mpGuest && !(G.sc && G.sc.on) && !G.vsc && HALF_W > 3.0) { const pw = proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi); if (pw != null && (want === 0 || c.pAtkT > now)) want = pw; } /* s30w */
     c.queued = queued; c.slowT = v < 3 ? (c.slowT || 0) + 1 / 60 : 0; // s23c: c.towK comes from towStep (every car, him too)
     if (c.blueBy) c.blueUntil = (G.time || 0) + 1.2; else if (c.blueUntil > (G.time || 0) && c.blueRef && !c.blueRef.finished && (() => { let q = c.blueRef.idx - c.idx; if (q > N / 2) q -= N; if (q < -N / 2) q += N; return q < 1 && q > -45; })()) { c.blueBy = c.blueRef; c.blueL = latOf(T, c.blueRef); }
     c.blueRef = c.blueBy; c.blue = !!c.blueBy; if (c.blue) { if (!c.blueOn) { c.blueOn = true; c.blueN = (c.blueN || 0) + 1; } if (!(c.blueBy === G.player && G.diff === 'pro' && G.session === 'race' && !G.mp && !G.mpGuest)) want = (myL >= c.blueL ? 1 : -1) * (G.session === 'quali' ? Math.max(3.2, HALF_W - 1.2) : 3.2); /* s32v PRO (the player): a lapped car does not step aside for him, it only slows a little (c.blue below) and never fights */ } else c.blueOn = false; // let the faster car through
@@ -6371,6 +6372,6 @@ if (state.cam !== 'top') { const go = () => load3D(); if ('requestIdleCallback' 
 // expose for tests
 { const nb = $('#bnat'); if (nb) { const lbl = () => { nb.innerHTML = Builder.nat && FL() ? FL().img(Builder.nat) + ' ' + esc(Builder.nat) : '🏁 Country'; };
   nb.addEventListener('click', () => pickCountry(Builder.nat || '', c => { Builder.nat = c; lbl(); })); Builder.natLbl = lbl; } }
-window.F1D = { proQTrial, proQReference, proQProfile, PRO_Q_CTRL, classicParams, classicOf, CL_K, /* s30o */ classicGroups, contOf, /* s30j */ rlProf, TRACK_REV, FLAT_X, flatX, sampleF, gnd, gndOff, gndCands, /* s29s */ /* s29r: test hooks */ trackTurns, /* s28r: the stats rules count the turns of his own tracks */ clearTrackRecords, Ed, MapB, edNear, edPath, edCpsFrom, customPit, edCrossings, setBMode, BUILD_R, tyreLife, wearKFor, wxWear, tyCls, WEAR_CLIFF, ttStep, TTW, TTK, ttStart, ttAvg, ttAmb, ttGrip, applyGrid, gridNow, gridSig, REAL_TEAMS, DRV_GAP, STW_NUM, TEAM_TRAIT, realSeatOf, DRYL, LKC, lockGo, gapK, get DIFF_Q() { return DIFF_Q; }, DMK, DMG_SENS, WNAME, dmNew, dmFx, makeCar, puddlesOf, turnNumbers, setPaceFix: o => { PACE_FIX = o || {}; }, paceFix, MECH, MECH_CHANCE, mechSchedule, mechRoll, mechDebug, failNow: t => Game.mechStart(t || 'engine'), lanePt, laneFree, surfZ, hTer, laneZd, carLaneZ, relaxTight, TRACK_RMIN, setSetup: o => { SETUP = Object.assign({ g: 1, v: 1 }, o); }, setupFor, TRACK_SETUP, refCache, humanK, get HARD_QUICKER() { return HARD_QUICKER; }, setHW: v => { HALF_W = v; }, setL1: o => { if (o.br != null) L1_BR = o.br; if (o.marg != null) L1_MARG = o.marg; if (o.gap != null) L1_GAP = o.gap; }, STS, widthFor, stepCar, nearest, gripAt, brkAt, dragK, KMH, hAt, heAt, simLap, aiCar, factorFor, cleanLap, get SETUP() { return SETUP; }, FEATURES, featureList, pickCountry, trackTitle, trackFull, trackFlagHTML, trackNatOf, flagImg, carNat, keyNat, playerNat, myTracks, get TL_LIMIT() { return TL_LIMIT; }, wxLine, wxWeekend, wxGrip, wxBest, get WXW() { return WXW; }, sidxOf: sidx, gripOf, newWeekend, formWalk, formCtxOf, setFormCtx, setCareerPace, careerSwing, wonderOf, paceGap, trackType, CAR_GAP, RELIAB, TLW, STW, DNF, TOD, TOD_NAME, todFor, todReal, trackTempFor, FP_LEN, SPRINT_ROUNDS, SPRINT_PTS, sprintLaps, careerParams, LAPS_FULL, LAP_OPTS, REAL_LAPS, fullLaps, lapsFor, lapsLabel, lapOptsHTML, lenInc, lenLapK, loadPodium, PIT, PIT_TRACK, pitLat, pitHalf, setupPit, TRACK_FIX, boxIdx, TYRE, racingLine, cleanLap, myName, renderHome, trackById, TRACKS, Game, load3D, get HALF_W() { return HALF_W; }, groundFor, simLap, trackRef, calibrateField, aiInput2, smZonesOf, PU, carParams, teamById, allDrivers, ratingGap, LS, fmt, esc, buildGrid, DIFF, setRefK: k => { REF_K = k; }, Builder, MapB, setBMode, state, TEAMS, show, buildTrack, speedProfile, aiInput, trackById };
+window.F1D = { proRacecraft, proQTrial, proQReference, proQProfile, PRO_Q_CTRL, classicParams, classicOf, CL_K, /* s30o */ classicGroups, contOf, /* s30j */ rlProf, TRACK_REV, FLAT_X, flatX, sampleF, gnd, gndOff, gndCands, /* s29s */ /* s29r: test hooks */ trackTurns, /* s28r: the stats rules count the turns of his own tracks */ clearTrackRecords, Ed, MapB, edNear, edPath, edCpsFrom, customPit, edCrossings, setBMode, BUILD_R, tyreLife, wearKFor, wxWear, tyCls, WEAR_CLIFF, ttStep, TTW, TTK, ttStart, ttAvg, ttAmb, ttGrip, applyGrid, gridNow, gridSig, REAL_TEAMS, DRV_GAP, STW_NUM, TEAM_TRAIT, realSeatOf, DRYL, LKC, lockGo, gapK, get DIFF_Q() { return DIFF_Q; }, DMK, DMG_SENS, WNAME, dmNew, dmFx, makeCar, puddlesOf, turnNumbers, setPaceFix: o => { PACE_FIX = o || {}; }, paceFix, MECH, MECH_CHANCE, mechSchedule, mechRoll, mechDebug, failNow: t => Game.mechStart(t || 'engine'), lanePt, laneFree, surfZ, hTer, laneZd, carLaneZ, relaxTight, TRACK_RMIN, setSetup: o => { SETUP = Object.assign({ g: 1, v: 1 }, o); }, setupFor, TRACK_SETUP, refCache, humanK, get HARD_QUICKER() { return HARD_QUICKER; }, setHW: v => { HALF_W = v; }, setL1: o => { if (o.br != null) L1_BR = o.br; if (o.marg != null) L1_MARG = o.marg; if (o.gap != null) L1_GAP = o.gap; }, STS, widthFor, stepCar, nearest, gripAt, brkAt, dragK, KMH, hAt, heAt, simLap, aiCar, factorFor, cleanLap, get SETUP() { return SETUP; }, FEATURES, featureList, pickCountry, trackTitle, trackFull, trackFlagHTML, trackNatOf, flagImg, carNat, keyNat, playerNat, myTracks, get TL_LIMIT() { return TL_LIMIT; }, wxLine, wxWeekend, wxGrip, wxBest, get WXW() { return WXW; }, sidxOf: sidx, gripOf, newWeekend, formWalk, formCtxOf, setFormCtx, setCareerPace, careerSwing, wonderOf, paceGap, trackType, CAR_GAP, RELIAB, TLW, STW, DNF, TOD, TOD_NAME, todFor, todReal, trackTempFor, FP_LEN, SPRINT_ROUNDS, SPRINT_PTS, sprintLaps, careerParams, LAPS_FULL, LAP_OPTS, REAL_LAPS, fullLaps, lapsFor, lapsLabel, lapOptsHTML, lenInc, lenLapK, loadPodium, PIT, PIT_TRACK, pitLat, pitHalf, setupPit, TRACK_FIX, boxIdx, TYRE, racingLine, cleanLap, myName, renderHome, trackById, TRACKS, Game, load3D, get HALF_W() { return HALF_W; }, groundFor, simLap, trackRef, calibrateField, aiInput2, smZonesOf, PU, carParams, teamById, allDrivers, ratingGap, LS, fmt, esc, buildGrid, DIFF, setRefK: k => { REF_K = k; }, Builder, MapB, setBMode, state, TEAMS, show, buildTrack, speedProfile, aiInput, trackById };
 renderHome();
 })();
