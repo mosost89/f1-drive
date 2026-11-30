@@ -122,7 +122,8 @@ const C = window.Career = {
   expOf: team => { const k = load(); return k ? expPos(k, team) : null; }, /* s30j: the driver rating (archive.js) reads what a career car is expected to get */
   sprints: () => { const k = load(); return k ? (k.hist || []).filter(h => Array.isArray(h.spr)).map(h => ({ year: h.year, t0: h.t0 || null, team: h.team, spr: h.spr })) : []; }, /* s30j: finished seasons' sprints */
   /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); },
-  _save: k => save(k), _offers: when => { const k = load(); makeOffers(k, when || 'end'); save(k); return k.offers; }, _neg: (i, lever) => negPush(load(), i, lever), _accept: i => acceptOffer(load(), i), _expEase: () => load().expEase || null, _exp: team => { const k = load(); return expPos(k, team) + expEaseOf(k, team); }, _uiOffers: () => { drawOffers(load()); return body().innerHTML; }, _uiNeg: i => { drawNeg(load(), i); return body().innerHTML; }, /* s33c: the negotiation test hooks */ _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
+  _save: k => save(k), _offers: when => { const k = load(); makeOffers(k, when || 'end'); save(k); return k.offers; }, _neg: (i, lever) => negPush(load(), i, lever), _accept: i => acceptOffer(load(), i), _expEase: () => load().expEase || null, _exp: team => { const k = load(); return expPos(k, team) + expEaseOf(k, team); }, _uiOffers: () => { drawOffers(load()); return body().innerHTML; }, _uiNeg: i => { drawNeg(load(), i); return body().innerHTML; }, /* s33c: the negotiation test hooks */
+  _rivEv: (round, nm) => { const k = load(); rivalryEvents(k, season(), round, nm || 'Japan'); save(k); return k.rivEv || null; }, /* s33d: the rivalry event test hook */ _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
 };
 
 /* ---------- per-round processing: reputation, head-to-head, your skill, money, offers ---------- */
@@ -247,11 +248,37 @@ function recordPaddockDuels(k, res, round, nm) {
       `⚔️ ${tn} teammate duel at ${nm}: ${an} ${a.pos ? 'P' + a.pos : 'DNF'} vs ${bn} ${b.pos ? 'P' + b.pos : 'DNF'}.`);
   });
 }
+/* s33d: teammate rivalry events. The counters above drive three rare events in his own garage:
+   ONE upgraded part goes to the duel leader once a season (a real form bump that fades over ~4 rounds),
+   the team publicly backs a new leader (rep +2 when it is him), and the garage heats up on a 3-round streak. */
+function rivalryEvents(k, c, round, nm) {
+  if (k.mode !== 'rookie' || !k.me) return; const s = mySeat(k); if (!s) return;
+  const riv = (k.rivalries || {})[s.team]; if (!riv) return;
+  const mate = mateCode(k), mn = (drv(mate) || {}).name || mate, tn = teamName(k, s.team), mk = 'ME';
+  const ev = k.rivEv && k.rivEv.year === k.year ? k.rivEv : (k.rivEv = { year: k.year });
+  const bump = code => { k.form = k.form || {}; k.form[code] = Math.round(clamp((k.form[code] || 0) + 0.0045, -0.009, 0.009) * 1e6) / 1e6; };
+  /* the one upgraded part: mid-season onwards, only when the duel is real (2+ close battles) */
+  if (!ev.partRound && round >= 6 && (riv.battles || 0) >= 2) {
+    const meLeads = (k.h2h.r[0] !== k.h2h.r[1]) ? k.h2h.r[0] > k.h2h.r[1] : ((c.pts[mk] || 0) > (c.pts[mate] || 0));
+    const to = meLeads ? mk : mate; ev.partRound = round; ev.partTo = to; bump(to);
+    k.news.unshift(meLeads ? `🔧 ${tn} brings ONE new front wing. It goes on your car - reward for leading the head-to-head.` :
+      `🔧 ${tn} brings ONE new front wing. It goes to ${mn}. Beat him and the next one is yours.`); }
+  /* the team backs a new lead driver: a lead change means both have led, so the backing means something */
+  if (ev.lastLead && riv.leader !== ev.lastLead) {
+    if (riv.leader === mk) { k.rep = clamp(k.rep + 2, 0, 100); k.news.unshift(`📣 ${nm}: ${tn} publicly backs you as its lead driver.`); }
+    else k.news.unshift(`📣 ${nm}: ${tn} publicly backs ${mn}. Answer on track.`); }
+  ev.lastLead = riv.leader;
+  /* the garage heats up on a 3-round streak, once per streak */
+  if ((riv.streak || 0) >= 3 && (ev.heat || 0) < 3) { ev.heat = riv.streak;
+    k.news.unshift(riv.leader === mk ? `🌡️ The ${tn} garage is yours right now: ${riv.streak} straight over ${mn}. He will be hearing about it.` :
+      `🌡️ ${mn} has the ${tn} garage behind him: ${riv.streak} straight. Time to push back.`); }
+  if ((riv.streak || 0) < 3) ev.heat = 0;
+}
 function process(k, c) {
   if (!c) return; const mk = myKey(c), mate = mateCode(k), SO = sprOpen(k, c), late = !k.spv;
   for (let r = k.proc || 0; r < c.results.length; r++) {
     SO.filter(s => s.round <= r + 1).forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: the sprint of a weekend counts before its Grand Prix */
-    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm); compWearRound(k, c, nm); /* s33a */
+    const res = c.results[r].res, me = res.find(x => x.key === mk), def = F.trackById(c.results[r].track), nm = def ? (def.country || def.name) : ''; updateForm(k, res); recordPaddockDuels(k, res, r + 1, nm); rivalryEvents(k, c, r + 1, nm); compWearRound(k, c, nm); /* s33a (s33d: + the rivalry events) */
     const te = k.techEvents && k.techEvents[String(k.year) + ':' + String(r + 1)] || [];
     te.forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.surprise ? `🚀 ${tn} breakthrough: ${x.part} delivers a surprise pace jump at ${nm}.` : `🔧 ${tn} brings a ${x.part} at ${nm}.`); if (x.penalty) k.news.unshift(`⚠️ ${tn}: ${x.code} takes a ${x.penalty}-place grid penalty for the new component.`); });
     (c.results[r].strategy || []).forEach(x => { const tn = teamName(k, x.team); k.news.unshift(x.swing > 0 ? `🧠 ${tn} nails the strategy at ${nm}; ${x.name} gains big time.` : `⏱️ ${tn} loses time in the pits at ${nm}; ${x.name}'s race is hurt.`); });
@@ -522,7 +549,7 @@ ${numRow(k)}
       <small style="color:#aaa;font-size:11px">${need ? `${esc(teamName(k, need))} looks at drivers from ${repNeed(k, need)} rep` : 'You are in the best car on the grid'}</small></div>${ob.big}</div>${ob.subs}</div>
     <div class="capanel cah2hp" style="--a:#3671C6"><h4>Teammate head-to-head</h4><div class="big" style="font-size:17px">vs ${flag(mate.nat)} ${esc(mate.name || '')} ${mate.ovr ? ovrHTML(mate.ovr) : ''}</div>
       <div class="cah2s"><div class="row"><span>Races</span><b>${k.h2h.r[0]} – ${k.h2h.r[1]}</b></div><div class="row"><span>Sprints</span><b>${hs.sw[0]} – ${hs.sw[1]}</b></div><div class="row"><span>Qualifying</span><b>${k.h2h.q[0]} – ${k.h2h.q[1]}</b></div>
-      <div class="row"><span>Points</span><b>${c.pts[mk] || 0} – ${c.pts[mateCode(k)] || 0}</b></div><div class="row"><span>Best</span><b>${hs.best}</b></div></div>${h2hHTML(k, c)}
+      <div class="row"><span>Points</span><b>${c.pts[mk] || 0} – ${c.pts[mateCode(k)] || 0}</b></div><div class="row"><span>Best</span><b>${hs.best}</b></div></div>${k.rivEv && k.rivEv.year === k.year && k.rivEv.partRound ? `<div class="canews" style="margin:4px 0">🔧 The new wing: ${k.rivEv.partTo === 'ME' ? 'on your car' : 'on his car'} (round ${k.rivEv.partRound})</div>` : ''}${h2hHTML(k, c)}
       <div class="row"><span>Car ${tierRank(k, s.team)}/11 on pace · AI</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div></div>
     ${compHTML(k, c)}
     <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
