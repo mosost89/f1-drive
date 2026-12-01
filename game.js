@@ -2058,12 +2058,13 @@ function aiInput2(c, T, G, skill) {
         const pDec = Math.max(0, P.s30mA || 0); /* how hard he is braking (m/s²) */
         const lm = Math.max(0.5, HALF_W - 1.15);
         if (al > -10 && al < 7.4) { /* alongside / overlapping, or him right on my gearbox */
+          const evP = G.diff === 'pro' && !G.mp && !G.mpGuest; /* s33v (the player: on his late lunge the AI "moves away fast and hits a wall"): on Pro the evade is a strong squeeze, not a dart - a car width from the edge and a human lateral rate, and when the room is not there it yields pace (the drop-back below) instead of seeking the wall */
           const ovl = al > -7.2, SEP = ovl ? 2.85 : 2.4;
           let sd = Math.sign(myL - pL); if (!sd) sd = myL >= 0 ? 1 : -1;
           const pLa = pL + (R.off[ti] - R.off[P.idx]) + pLv * 0.2, edge = sd > 0 ? Math.max(pL, pLf, pLa) : Math.min(pL, pLf, pLa), need = edge + sd * SEP; /* his worst case toward me: where he is, where he is heading, and where his line takes him at my aim point */
-          let ab = R.off[ti] + lane, sq = false;
-          if ((ab - need) * sd < 0) { let want = need; if (want > lm) { want = lm; sq = true; } else if (want < -lm) { want = -lm; sq = true; } lane = c.lane = lane + clamp(want - R.off[ti] - lane, -0.35, 0.35); }
-          const sep0 = (myL - pL) * sd; if (sep0 < SEP && sep0 > -1) { const cl = (pLv - ((c.vx || 0) * nx0 + (c.vy || 0) * ny0)) * sd; s30mSt = sd * clamp(0.18 * (SEP - sep0) + (cl > 0 ? 0.08 * cl : 0), 0, 0.6); } /* already closer than a car's width: steer away from him now */
+          let ab = R.off[ti] + lane, sq = false; const lmE = evP ? Math.max(0.5, HALF_W - 2.0) : lm;
+          if ((ab - need) * sd < 0) { let want = need; if (want > lmE) { want = lmE; sq = true; } else if (want < -lmE) { want = -lmE; sq = true; } lane = c.lane = lane + clamp(want - R.off[ti] - lane, -(evP ? 0.12 : 0.35), evP ? 0.12 : 0.35); }
+          const sep0 = (myL - pL) * sd; if (sep0 < SEP && sep0 > -1) { const cl = (pLv - ((c.vx || 0) * nx0 + (c.vy || 0) * ny0)) * sd; s30mSt = sd * clamp(0.18 * (SEP - sep0) + (cl > 0 ? 0.08 * cl : 0), 0, evP ? 0.35 : 0.6); } /* already closer than a car's width: steer away from him now */
           if (sep0 < SEP - 0.35 || sq) { if (al > -2.5) cap = Math.min(cap, Math.max(4, pv - (sq ? 4 : 2))); else if (sq) cap = Math.min(cap, Math.max(4, pv + 1)); c.s30mBack = now + 0.8; } /* no room: drop back behind him instead of leaning on him */
         }
         if (al >= 4.2) { /* he is ahead: never into the back of him */
