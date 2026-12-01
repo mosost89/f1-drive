@@ -1552,12 +1552,12 @@ window.F1D_WKS = { /* s31d4 (the player: a wet weekend must stay wet after he le
   wxSnap() { try { return WXW && !WXW.done ? JSON.parse(JSON.stringify(WXW)) : null; } catch (e) { return null; } }, wxPut(o) { if (o && o.id && o.S && !o.done) WXW = o; },
   wkSnap() { try { return WK ? JSON.parse(JSON.stringify(WK)) : null; } catch (e) { return null; } }, wkPut(o) { if (o && o.id && o.f && o.q) WK = o; } };
 function newQSession(def) { const w = weekendOf(def); const pro = state.diff === 'pro'; allDrivers().forEach(d => { w.q[d.code] = pro ? clamp(gauss() * 0.0016, -0.004, 0.004) /* s30w: Pro, a wider spread per session */ : (Math.random() + Math.random() - 1) * 0.003; }); return w; } // s15: the quali-lap swing (mostly within ±0.1–0.15 s) is re-rolled every Q1 / Q2 / Q3, so the order isn't the same each session (weekend form stays)
-function paceGap(code, team, def, quali) { const tt = trackType(def), tr = TEAM_TRAIT[team] || {}, w = weekendOf(def);
+function paceGap(code, team, def, quali, techF) { const tt = trackType(def), tr = TEAM_TRAIT[team] || {}, w = weekendOf(def);
   const astR = team === 'aston' && (code === 'ALO' || code === 'STR'); /* s25: someone else in an Aston: the car between its midfield and back-marker weekends + his driver part */
   let base = (team === 'aston' && !astR ? 0.021 + 0.008 * (w.aston != null ? w.aston : 0.5) : CAR_GAP[team] != null ? CAR_GAP[team] : 0.05) + (astR ? astonGap(code, w) : DRV_GAP[code] != null ? DRV_GAP[code] : 0.01);
   const P = state.diff === 'pro' && w.pro; /* s30w: Pro only (every other level: the same sum as before) */
   if (P) { const tier = team === 'aston' ? (code === 'STR' ? 3 : 2) : PRO_TIER[team] || 3; if (tier === 1) base = PRO_TOP_MEAN + (base - PRO_TOP_MEAN) * PRO_TOP; else if (tier === 2) base = PRO_TOP_MEAN + (base - PRO_TOP_MEAN) * PRO_MID; }
-  const cv = CFX ? careerSwing(code, team, CFX.seed, CFX.round) - (CF_TECH && CF_TECH[team] || 0) - (CF_FORM && CF_FORM[code === '__ME' ? 'ME' : code] || 0) + (code === '__ME' ? CF_ME : 0) : 0; /* s32z: career form / upgrades reach the pace table (s33a: + his component wear) */
+  const cv = CFX ? careerSwing(code, team, CFX.seed, CFX.round) - Math.max(CF_TECH && CF_TECH[team] || 0, techF || 0) - (CF_FORM && CF_FORM[code === '__ME' ? 'ME' : code] || 0) + (code === '__ME' ? CF_ME : 0) : 0; /* s32z: career form / upgrades reach the pace table (s33a: + his component wear) */
   return base - GAP0 + (tt.street ? tr.street || 0 : 0) + (tt.power ? tr.power || 0 : 0) + (w.f[code] || 0) + (quali ? w.q[code] || 0 : 0) + (P ? (P.tf[team] || 0) + (quali ? 0 : P.rf[code] || 0) : 0) + cv; }
 function driverRating(team, di) { const s = team.s; return (s[0] + s[1] + s[2]) / 3 + (DRV_ADJ[team.codes[di]] || 0) * 1.6; }
 function allDrivers() { const L = []; TEAMS.forEach(t => [0, 1].forEach(di => L.push({ team: t.id, di, code: t.codes[di], r: driverRating(t, di) }))); return L; }
@@ -1719,10 +1719,11 @@ function calibrateProQ(G, T) {
   if (PRO_Q_UNRESOLVED.has(T.def.id)) return false;
   const base = carParams(teamById('mercedes')), top = proQHuman(T, base); if (!top) return false;
   G.refLap = top.t; G.diff = 'pro'; G.racePace = null; AIP = AIP_PRO; TY_LIN = 0.18;
+  const pt0 = G.cars.find(x => !x.isAI), techFl = pt0 && pt0.team && CF_TECH && CF_TECH[pt0.team.id] || 0; /* s33s: on Pro in career the front-running rivals develop with his team (tech floor = his team's upgrades) so late-career poles stay a fight (the player, Dec 1: "I made a poor lap and still got pole in jeddah by 1.9 seconds") */
   G.cars.forEach(c => { if (!c.isAI) return;
     // Match the car the player would get in this mode. Career car tiers/upgrades remain real car differences.
     let p = G.careerCar ? careerParams(c.team, T) : carParams(c.team);
-    if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
+    if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true, (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006 ? techFl : 0) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
     const h = proQHuman(T, p); if (!h) { const r = proQReference(T, p); if (!r) { c.qCtrl = null; return; } c.p = p; c.qCtrl = r.q; c.prof = proQProfile(T, p, r.q); c.target = r.t; return; } /* s33p: no verified humanized lap -> the full measured limit, never a made-up one */
     c.p = h.p; c.qCtrl = h.q; c.prof = proQProfile(T, h.p, h.q); c.target = h.t; c.skill = 1; c.aggr = AGGR.pro;
   }); return true;
@@ -1742,11 +1743,12 @@ function calibrateField(G, T) {
   G.refLap = ref; AIP = dk === 'pro' && !window.__s30wNoAIP ? AIP_PRO : null; TY_LIN = dk === 'pro' ? 0.18 : 0.05; /* s30w */ G.diff = dk; const gk = gapK(ref); // s23e1: Hard = a perfect lap from him is right at pole; Medium / Easy a little / a lot slower
   const vm = Math.pow(1 / DIFF[dk], 0.6); // slower difficulties are also a bit slower on the straights
   const F = factorFor(T, R, ref, vm), L = allDrivers(), base = carParams(teamById('mercedes'));
+  const pt0 = G.cars.find(x => !x.isAI), techFl = pt0 && pt0.team && CF_TECH && CF_TECH[pt0.team.id] || 0; /* s33s */
   G.cars.forEach(c => { if (!c.isAI) return;
     let target = ref * (1 + paceGap(c.code, c.team.id, T.def, G.session === 'quali') * gk);
     if (proR) { /* s33q: every car at its own measured potential in race trim (same car matching as Pro quali); the pace table only fills a car with no verified humanized lap */
       let p = G.careerCar ? careerParams(c.team, T) : carParams(c.team);
-      if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
+      if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true, (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006 ? techFl : 0) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
       const h = proQHuman(T, p); if (h) target = h.t * PRO_R_TRIM;
     }
     c.target = target;
@@ -2811,7 +2813,7 @@ const Game = {
     const team = teamById(state.team); this.team = team;
     this.params = carParams(team);
     const T = this.T;
-    this.careerCar = !!(opts.champ && opts.champ.career); if (this.careerCar) { try { this.params = careerParams(team, T); const fx = formCtxOf(opts.champ); if (fx) { const m = clamp(formWalk('__ME', fx.seed, fx.round), -0.006, 0.006) + careerSwing('__ME', team.id, fx.seed, fx.round) - (CF_FORM && CF_FORM.ME || 0) - (CF_TECH && CF_TECH[team.id] || 0) + CF_ME, k = Math.pow(1 + m, -1 / CAREER_LAPEXP); /* s33a: + worn components */ /* s32z: + his team's weekend form, his own result-form and the team's upgrades, so a good or bad team weekend is real for him too */ this.params = { vmax: this.params.vmax * k, acc: this.params.acc * k, grip: this.params.grip * k }; this._formK = m; } /* s31f: the car itself a touch stronger / weaker with his form weekend (same walk the sims use), ~0.6 % of lap time at most */ } catch (e) { console.warn('careerParams', e); } } /* s25d */
+    this.careerCar = !!(opts.champ && opts.champ.career); if (this.careerCar) { try { this.params = careerParams(team, T); const fx = formCtxOf(opts.champ); if (fx) { const m = clamp(clamp(formWalk('__ME', fx.seed, fx.round), -0.006, 0.006) + careerSwing('__ME', team.id, fx.seed, fx.round) - (CF_FORM && CF_FORM.ME || 0) - (CF_TECH && CF_TECH[team.id] || 0), -0.025, 0.025) + CF_ME, k = Math.pow(1 + m, -1 / CAREER_LAPEXP); /* s33s: his career pace modifier clamps at the same +-2.5% the AI get; component wear (CF_ME) stays outside the clamp, wear should hurt in full */ /* s33a: + worn components */ /* s32z: + his team's weekend form, his own result-form and the team's upgrades, so a good or bad team weekend is real for him too */ this.params = { vmax: this.params.vmax * k, acc: this.params.acc * k, grip: this.params.grip * k }; this._formK = m; } /* s31f: the car itself a touch stronger / weaker with his form weekend (same walk the sims use), ~0.6 % of lap time at most */ } catch (e) { console.warn('careerParams', e); } } /* s25d */
     /* s30o: a CLASSIC car in a quick race / time trial / quick qualifying (never in a championship, career, live room or ghost challenge): its own real-stats car in his seat; the AI keep their cars */
     this.classic = !opts.champ && !opts.mp && !opts.challenge ? classicOf(state.classic) : null; if (this.classic) { try { this.params = classicParams(this.classic, def.id); } catch (e) { console.warn('classic', e); this.classic = null; } }
     try { if (window.Sfx && window.Sfx.setCar) window.Sfx.setCar(this.classic); } catch (e) {} { const rc = $('#race'); if (rc) { rc.classList.toggle('clsc', !!this.classic); rc.classList.toggle('rl13', !!(this.classic && this.classic.ph && (this.classic.ph.kers || this.classic.ph.drs))); } this._rlK = null; } /* s30o: no 2026 battery / SM / Overtake chips for a classic car */
