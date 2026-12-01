@@ -971,7 +971,7 @@ function latOf(T, c) { const i = c.idx; return (c.x - T.X[i]) * -T.TY[i] + (c.y 
 // in the pit lane (entry taper → exit merge), or off the track on the pit side inside that zone: no DNFs, no damage, only gentle bumps
 function inPitZone(G, T, c) { if (!G.pitOn) return false; if (c.pitS || (c.pitOutT != null && (G.time || 0) - c.pitOutT < 4)) return true; /* incl. the first seconds after the exit merge */ const d = sidx(T, c.idx); return d > PIT.E0 - 4 && d < PIT.X1 + 4 && latOf(T, c) * G.pitSide > HALF_W + 0.5; }
 // about to pit (pressed PIT / scheduled stop this lap) and on the run to the entry
-function pitBound(G, T, c) { const rf = !c.pitS && rfBack(G); if (!G.pitOn || (c.pitDone && !c.pitS && !rf)) return false; const d = sidx(T, c.idx); if (d < PIT.E0 - 110 || d > PIT.E0 + 6) return false; if (rf) return true; /* s25b: red flag: everyone heads for the pit lane */ return c === G.player ? !!G.pitReq || latOf(T, c) * G.pitSide > HALF_W - 2 : G.session === 'quali' ? !!c.qWantIn : !!(c.retireIn || (c.pitLap && c.lap === c.pitLap)); }
+function pitBound(G, T, c) { const rf = !c.pitS && rfBack(G); if (!G.pitOn || (c.pitDone && !c.pitS && !rf)) return false; const d = sidx(T, c.idx); if (d < PIT.E0 - 110 || d > PIT.E0 + 6) return false; if (rf) return true; /* s25b: red flag: everyone heads for the pit lane */ return c === G.player ? !!G.pitReq || latOf(T, c) * G.pitSide > HALF_W - 2 : G.session === 'quali' ? !!c.qWantIn : !!(c.retireIn || c.dmgStop || c.punct || (c.pitLap && c.lap === c.pitLap)); /* s33w: a damage stop pits at the next window even if it was called after the pit entry (the lap it was called on is already gone by then) */ }
 /* s25b: is a red flag sending the cars back to the pit lane right now? (race: until all are queued; quali / practice: while the session is stopped) */
 function rfBack(G) { return !!((G.session === 'race' && G.red && G.red.st === 'in') || (G.session === 'quali' && G.q && G.q.red)); }
 const RFK = { bigDry: 0.075, bigWet: 0.13, wallV: 33, rollW: 0.75, rollR: 0.45, pRed: 0.12 }; /* s29p: pRed = share of heavy crashes (barrier damage, car stuck on the line, two cars stopped) that become a red flag */ /* s25c: heavy accidents per race (dry/wet) and the barrier-repair impact (m/s into the wall) */
@@ -2107,7 +2107,7 @@ function aiInput2(c, T, G, skill) {
   let km = 0; for (let j = 0; j <= span; j++) { const q = (c.idx + j) % N; tgt = Math.min(tgt, pf[q]); km = Math.max(km, Math.abs(T.K[q])); }
   if ((c.isAI || c.prof) && c.wetK < 0.995 && !c.pitS) { const pw = wetProf(c, T); for (let j = 0; j <= span; j++) tgt = Math.min(tgt, pw[(c.idx + j) % N]); } // s11: wet track → slower corners, earlier braking (same grip model as his car)
   if (lane && pf !== c.prof1) tgt /= Math.sqrt(1 + Math.abs(lane) * km * 1.6); // (lap 1: the lap-1 profile already carries the margin for running off-line) // off the racing line in a tight corner: slow down more
-  if (G.pitOn && c.isAI && !c.pitS && (G.session === 'race' ? (c.retireIn || (c.pitLap && c.lap === c.pitLap && !c.pitDone) || (G.red && G.red.st === 'in')) && !c.finished : G.session === 'quali' && (c.qWantIn || (G.q && G.q.red)))) { /* s25b: + red flag */ // pitting this lap: brake smoothly for the speed line
+  if (G.pitOn && c.isAI && !c.pitS && (G.session === 'race' ? (c.retireIn || c.dmgStop || c.punct || (c.pitLap && c.lap === c.pitLap && !c.pitDone) || (G.red && G.red.st === 'in')) && !c.finished : G.session === 'quali' && (c.qWantIn || (G.q && G.q.red)))) { /* s33w */ /* s25b: + red flag */ // pitting this lap: brake smoothly for the speed line
     const dp = sidx(T, c.idx); if (dp > PIT.E0 - 160 && dp < PIT.E0 + 6) cap = Math.min(cap, Math.sqrt(PIT.vlim * PIT.vlim + 2 * PIT_DEC * Math.max(0, (PIT.E1 - dp) * T.step - 4)));
   }
   if (c.isAI && G.session === 'race' && !c.finished) { // human-like variation: lap-to-lap pace, the odd mistake, a rare spin
@@ -2136,6 +2136,7 @@ function aiInput2(c, T, G, skill) {
   }
   if (c.limp) tgt *= 0.55; // limping back to the pits
   else if (c.nurse) tgt *= 0.92; /* s29b: nursing a problem to the flag */
+  else if ((c.punct || c.dmgStop || (c.dm && c.dm.pun)) && !c.pitS) tgt *= 0.62; /* s33w (the player: "a broken car shouldn't drive around the track with a puncture"): a wounded car boxes at a survivable pace - full speed on a flat put it in the wall */
   if (G.session === 'race' && !c.finished && !c.pitS) {
     if (G.vsc && G._vprof && G._vprof.T === T && c.lap >= 1) { // s10 VSC: EVERY car on the same speed limit (the same 60 % profile he gets), gaps frozen, no passing until green
       cap = Math.min(cap, G._vprof.p[c.idx] * 0.6 * 0.97); const me = raceDist(c, N); let best = 1e9, bv = 0;
@@ -3471,7 +3472,7 @@ const Game = {
         let go = false;
         if (c === P) { const lat = ((c.x - T.X[c.idx]) * -T.TY[c.idx] + (c.y - T.Y[c.idx]) * T.TX[c.idx]) * this.pitSide;
           go = ((this.pitReq || rfBack(this)) && d >= PIT.E0 - 1 && d < PIT.E0 + 10) || (d >= PIT.E0 && d < PIT.E0 + 28 && lat > HW + 0.8); } /* s25b: under a red flag he drives himself to the entry; the lane is automatic */ // pressed PIT (any time on the lap, it waits for the entry), or simply drove into the entry
-        else go = this.session === 'quali' ? (!!c.qWantIn || !!(this.q && this.q.red)) && inWin : (c.retireIn || (c.pitLap && c.lap === c.pitLap && !c.pitDone && !c.failing) || (this.red && this.red.st === 'in')) && inWin;
+        else go = this.session === 'quali' ? (!!c.qWantIn || !!(this.q && this.q.red)) && inWin : (c.retireIn || c.dmgStop || c.punct || (c.pitLap && c.lap === c.pitLap && !c.pitDone && !c.failing) || (this.red && this.red.st === 'in')) && inWin; /* s33w */
         if (go) { c.pitS = 'in'; c.pitServed = false; c.pitChecked = false; c.dsQ = 0; c.pqT = null; c.pitMan = false; c.pitManOff = false; c.dsMsg = 0; c.box = boxIdx(c.team); c.nextTyre = c.nextTyre || (c.isAI ? this.aiNext(c, L - c.lap) : this.suggestTyre());
           if (c.isAI && this.wx && this.session === 'race' && (this.wx.w > 0.02 || this.wx.r > 0 || wxCat(c.nextTyre) !== 'D')) { const b = this.wxIdeal(c, L); if (wxCat(b) !== wxCat(c.nextTyre) || (wxCat(b) !== 'D' && b !== c.nextTyre)) c.nextTyre = b; } // s11: whatever the reason for the stop, fit the tyre for the conditions (s31d5: the same call as on track; a planned slick that fits stays)
           if (this.session === 'quali') { c.qMode = 'in'; c.qLapOK = false; if (c === P) { this.pitReq = false; this.pitBtnLbl(); this.banner('PIT LANE<small>BACK TO THE GARAGE</small>', 1400); } continue; }
@@ -4780,7 +4781,7 @@ const Game = {
     const wn = WNAME[w];
     if (c === P) { if (P.mech && !P.mech.fix) return true; if (P.mech && P.mech.fix) { P.mech.type = 'puncture'; } else this.mechStart('puncture', { radio: 'Puncture, ' + wn + ', box box.', sub: wn.toUpperCase() });
       this.banner('💥 PUNCTURE · ' + wn.toUpperCase() + '<small>' + esc(src) + ' · ' + (P.lap < L ? 'box for new tyres' : 'nurse it home') + '</small>', 2600); return true; }
-    if (c.lap < L && this.pitOn && !c.pitS) { c.pitLap = c.lap; c.pitDone = false; c.nextTyre = this.aiNext(c, Math.max(1, L - c.lap)); c.punct = true; }
+    if (c.lap < L && this.pitOn && !c.pitS) { c.pitLap = c.lap; c.pitDone = false; c.nextTyre = this.aiNext(c, Math.max(1, L - c.lap)); c.punct = true; c.dmgStop = true; /* s33w */ }
     this.ticker('<b>' + esc(c.code || '') + '</b> puncture, ' + wn + ' (' + esc(src) + ')'); return true; },
   // contact: a wall (other = null) or another car; zone 1 = the front of the car, 0 = the side, -1 = the rear; side +1 = its right
   dmImpact(c, vn, zone, side, ang, other, force) { const P = this.player; if (!c || c.dnf || c.finished || c.pitS || c.garage || (c.net && c !== P) || (this.mpGuest && c !== P) || this.session !== 'race' || this.phase !== 'go') return;
