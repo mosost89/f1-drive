@@ -3422,10 +3422,17 @@ const Game = {
     const N = this.T.N, fr = clamp((c.prog || 0) / N, 0, 1); if (fr < 0.25 || c._tgL === c.lap) return; c._tgL = c.lap;
     const t = c.tyre.c, X = this.wx; let per = (TYRE[t] || TYRE.M).w * (this.wearK || 1) * (X && (X.w > 0 || TYRE[t].wet) ? wxWear(t, X.w) : 1) * (this.diff === 'pro' ? proTyreK(c) : 1) * ttWearK(c);
     if (X && TYRE[t].wet) per *= Math.max(1, wxWear(t, this.wxPred(1)) / Math.max(1e-3, wxWear(t, X.w))); /* inters / wets on a drying track: the wear a lap from now (they overheat fast on a dry line) */
-    const w0 = c.tyre.wear || 0, pv = c._tgW, pn = c.pitN || 0; c._tgW = { lap: c.lap, w: w0, n: pn, fr }; if (pv && pv.n === pn && pv.lap === c.lap - 1 && w0 > pv.w) per = Math.max(per, (w0 - pv.w) / Math.max(0.5, 1 + fr - pv.fr)); /* the wear it really did last lap (heat, pushing) */
-    const wE = w0 + per * (1 - fr), wF = w0 + per * (Lr - c.lap + 1 - fr); if (wF <= AIW.flag) return;
-    if (c.tg == null) { let h = 7; for (const ch of String(c.code || c.driver || '')) h = (h * 31 + ch.charCodeAt(0)) % 9973; c.tg = AIW.tgt0 + AIW.tgtR * (h % 101) / 100; } /* the car's own limit (from its code: no dice, so a dry race rolls the same as before) */
-    const k = Math.min(Lr - 1, wE >= c.tg ? c.lap : c.lap + Math.floor((c.tg - wE) / Math.max(1e-4, per))), owe = c.pitLap && c.pitLap >= c.lap && !c.pitDone; if (window.__tgLog) window.__tgLog.push([c.code, c.lap, +w0.toFixed(3), +per.toFixed(3), +wF.toFixed(2), k, owe ? c.pitLap : null]); /* test hook */ if (owe && c.pitLap <= k) return;
+    const w0 = c.tyre.wear || 0, pv = c._tgW, pn = c.pitN || 0, pm = per; c._tgW = { lap: c.lap, w: w0, n: pn, fr }; if (pv && pv.n === pn && pv.lap === c.lap - 1 && w0 > pv.w) { const span = 1 + fr - pv.fr; if (span >= 0.75) per = Math.min(Math.max(pm, (w0 - pv.w) / span), pm * 1.8); } /* s33t: the wear it really did last lap (heat, pushing) - learned only from a near-full lap and capped at 1.8x the model: partial-lap sampling read the wear 2x high and fired phantom stops */
+    const wE = w0 + per * (1 - fr), wF = w0 + per * (Lr - c.lap + 1 - fr);
+    /* s33t: the guard is a safety net against a tyre run to death (his "their tyres were 110 percent worn"), not a second strategist: the s30w planner already prices the cliff, and the old tg (76-84 %) override fought it every lap (the stop flap that dropped a front car to the back). Fire only past the destroy line - and inside the last 3 laps only for a truly dead tyre: a 20 s stop cannot pay back 1-2 dying laps. */
+    if (wF <= (Lr - c.lap < 3 ? 1.08 : 0.98)) return;
+    if ((c.pitN || 0) > 0 && c.relT != null && (this.time || 0) - c.relT < 2.2 * (this.refLap || 90) && wF < 1.02) return; /* s33t: just stopped: only a tyre truly heading past the cliff sends it straight back in */
+    const owe = c.pitLap && c.pitLap >= c.lap && !c.pitDone;
+    if (owe && w0 + per * (c.pitLap - c.lap + 1 - fr) <= 0.98) return; /* s33t: a planned stop that gets it off the tyre before the destroy line stands */
+    const k = Math.min(Lr - 1, wE >= 0.95 ? c.lap : c.lap + Math.floor((0.95 - wE) / Math.max(1e-4, per)));
+    if (window.__tgLog) window.__tgLog.push([c.code, c.lap, +w0.toFixed(3), +per.toFixed(3), +wF.toFixed(2), k, owe ? c.pitLap : null]); /* test hook */
+    /* s33t: never schedule a stop the pool can only fill with a set no better than the one it is on (a career pool is used sets mid-race; the M@25 -> M@25 refit was a 20 s stop for nothing) - unless a second compound is still owed */
+    const st = this.ts; if (st && window.TS && !(TYRE[c.tyre.c] || {}).wet && !(this.needTwo && this.needTwo() && (c.used || []).length < 2)) { try { const car = window.TS.car(st, c === this.player ? 'ME' : (c.code || '')), curS = c.tyre && c.tyre.s, pool = []; for (const cc of ['S', 'M', 'H']) { const b = window.TS.best(car, cc, 'race'); if (b && b !== curS) pool.push(b); } const bp = pool.sort((a, b) => a.w - b.w)[0]; if (!bp || bp.w > w0 - 0.06) return; } catch (e) {} }
     c.pitLap = k; c.pitDone = false; c.wearStop = true; if (!c.wxStop) c.nextTyre = this.aiNext(c, Math.max(1, Lr - k)); },
   wxAI(c, Lr) { // AI tyre calls in changing weather: each team has its own read (some gamble early, some late)
     const X = this.wx, N = this.T.N; if (!X || !c.tyre || c.pitS || c.failing || c.retireIn || c.finished || c.lapStart == null || c.lap >= Lr) return;
@@ -5302,7 +5309,7 @@ const Game = {
     if (imp) { c.dmRet = true; c.failCause = D.gImp && D.gD >= D.hD ? 'gearbox' : 'hydraulics'; c.dnfWhy = 'crash damage'; c.pitT = Math.max(c.pitT || 0, 5.5);
       if (c === this.player) { try { this.pitPick(false); } catch (e) {} this.banner('🔧 THE CREW CHECKS THE CAR<small>crash damage · ' + c.failCause + '</small>', 3000); if (window.Radio) try { window.Radio.say('We\'re retiring the car. The ' + c.failCause + ' is too damaged from that crash. Sorry mate, box is the end today.', { force: true, prio: 2, key: 'dmret' }); } catch (e) {} }
       return true; }
-    if (D.gImp || D.hImp) { if (D.gImp) { D.gD = Math.min(D.gD, 0.6); D.gK = Math.min(D.gK || 0, D.gD); } if (D.hImp) { D.hD = Math.min(D.hD, 0.6); D.hK = Math.min(D.hK || 0, D.hD); } c.dmGr = (c.lap || 0) + 3; if (c.nurse && !(D.gD >= 1 || D.hD >= 1)) { /* patched */ } }
+    if (D.gImp || D.hImp) { if (D.gImp) { D.gD = Math.min(D.gD, 0.6); D.gK = Math.min(D.gK || 0, D.gD); } if (D.hImp) { D.hD = Math.min(D.hD, 0.6); D.hK = Math.min(D.hK || 0, D.hD); } c.dmGr = (c.lap || 0) + 3; if (c.nurse && c !== this.player && !(D.gD >= 1 || D.hD >= 1)) { c.nurse = null; c.mV = 1; c.mA = 1; c.failCause = null; this.ticker('\u{1F527} <b>' + esc(c.code || '') + '</b> back to full pace after repairs'); } /* s33t: patched below the failure line, the nurse pace cut lifts (it used to run wounded to the flag even after the crew fixed it) */ }
     return false; },
   hud() {
     const P = this.player;

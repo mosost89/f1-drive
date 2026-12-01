@@ -140,6 +140,7 @@ const TS = window.TS = {
   fit(G, c, comp, sid) { const st = G.ts; if (!st) return null; const car = this.car(st, keyOf(G, c)); this.stintEnd(c);
     const cur = c.tyre && c.tyre.s; let set = sid != null ? car.s.find(x => x.i === sid && !x.rt) : null; if (set && set.c !== comp) set = null;
     if (!set) { const L = avail(car, 'race').filter(x => x.c === comp && x !== cur).sort((a, b) => a.w - b.w); set = L[0] || this.racePick(car, comp); }
+    if (set && cur && set === cur) return c.tyre; /* s33t: the pool has nothing better than the set it came in on - keep it, a stop must never "change" onto the same set */
     if (!set) return null; c.setsN = (c.setsN || 1) + (c.tyre && c.tyre.s === set ? 0 : 1); return this.fitSet(G, c, set); },
   needSets(G) { return G.ts && G.ts.mon && G.mandatoryPit ? 3 : 0; },
   ruleNote(G) { const st = G.ts; if (!st) return ''; const mon = this.needSets(G);
