@@ -22,15 +22,15 @@ const R = window.Radio = {
      messages at most one every 22 s, the same line never twice within its repeat window, and every message is logged (Radio.log: lap, time, text, reason). */
   say(text, o) { o = o || {}; const G = F.Game; if (!this.on() || !G || !G.running) return false; const now = G.time || 0, prio = o.prio != null ? o.prio : (o.force ? 1 : 0);
     if (!this.seen) this.seen = {}; if (!this.log) this.log = []; if (!this.pend) this.pend = [];
-    if (!prio && (now - (this.lastInfo == null ? -99 : this.lastInfo) < 22 || now - this.lastT < 6)) return false;
+    if (!prio && ((!o.bat && now - (this.lastInfo == null ? -99 : this.lastInfo) < 22) || now - this.lastT < (o.bat ? 7 : 6))) return false; /* s33y: battle chatter (o.bat) skips the 22 s info bucket, keeps the 7 s gap */
     const key = o.key || text; if (!o.me && this.seen[key] != null && now - this.seen[key] < (o.rep || 90)) return false;
     if (G.red && o.opts && o.opts[0] === 'BOX NOW') return false; /* s29q: no strategy box prompt under a red flag */
     const el = $('#radioBox'); if (!el) return false;
     if (!o.opts && $('#pitPick') && $('#pitPick').classList.contains('on')) { if (prio) this.pend.push([text, o]); return false; } /* don't cover the tyre picker (a priority message waits for it to close) */
-    this.seen[key] = now; this.lastT = now; if (!prio) this.lastInfo = now;
-    const t = G.team; el.style.setProperty('--tc', t.c1 === '#151515' ? '#666' : t.c1);
+    this.seen[key] = now; this.lastT = now; if (!prio && !o.bat) this.lastInfo = now;
+    const t = G.team, tcol = o.tc || t.c1; el.style.setProperty('--tc', tcol === '#151515' ? '#666' : tcol);
     const id = 'rc' + (this.nid = (this.nid || 0) + 1), card = document.createElement('div'); card.className = 'rcard' + (o.cls ? ' ' + o.cls : ''); card.id = id;
-    card.innerHTML = `<div class="rh">📻 RADIO <span>${esc(ENG[t.id] || 'Engineer')} · ${esc(t.name)}</span></div><div class="rt">${o.me ? '<b>YOU:</b> ' : ''}${esc(text)}</div>` + (o.opts ? `<div class="ro">${o.opts.map((x, k) => `<button data-k="${k}">${esc(x)}</button>`).join('')}</div>` : '');
+    card.innerHTML = `<div class="rh">📻 ${o.hdr ? esc(o.hdr) : `RADIO <span>${esc(ENG[t.id] || 'Engineer')} · ${esc(t.name)}</span>`}</div><div class="rt">${o.me ? '<b>YOU:</b> ' : ''}${esc(text)}</div>` + (o.opts ? `<div class="ro">${o.opts.map((x, k) => `<button data-k="${k}">${esc(x)}</button>`).join('')}</div>` : '');
     card._cb = o.cb || null; card._box = !!(o.opts && o.opts[0] === 'BOX NOW'); const cards = [...el.querySelectorAll('.rcard')];
     while (cards.length >= 2) { const old = cards.find(c => !c._cb) || cards[0]; cards.splice(cards.indexOf(old), 1); this.drop(old, true); }
     el.appendChild(card); el.classList.toggle('rq', G.session === 'quali'); el.classList.add('on');
@@ -84,6 +84,47 @@ const R = window.Radio = {
     else if (type === 'dnf') { const c = d.c; if (c && c.team === P.team && c !== P) this.say(`Bad news — ${c.code} is out of the race.`, { force: true }); else if (c) this.say(d.pits ? `${c.code} has retired in the pits.` : `${c.code} has stopped on track.`, {}); }
     else if (type === 'qFlag') this.say('Chequered flag. Finish the lap if you\'re on a push lap.', { force: true });
   },
+
+  /* s33y (R3, the player Nov 30: "radio massages rivels chaos every lap, the top drivers killing each other"): mid-lap battle chatter, event driven.
+     His engineer on his own fights, and rival drivers heard on the broadcast when the top cars swap places or touch. Only reads the race (standings, G.stewLog);
+     changes nothing on track. Own limits: 7 s between any two radio cards, 8 s between battle lines, one per event key. */
+  battle(G, S, pi) {
+    const st = this.st, now = G.time || 0, P = G.player; if (!st || G.red || (G.sc && G.sc.on) || G.vsc) return;
+    if (now - (st.bT || -9) < 0.35) return; st.bT = now;
+    const N = G.T.N, v = avgV(G), dist = c => c.lap * N + c.prog, gp = (a, b) => (dist(a) - dist(b)) * G.T.step / v, pick = (a, k) => a[Math.abs(k | 0) % a.length];
+    const tcol = c => { try { return (typeof teamById === 'function' ? teamById(c.team).c1 : null) || '#e10600'; } catch (e) { return '#e10600'; } };
+    const tnm = c => { try { return typeof teamById === 'function' ? teamById(c.team).name : ''; } catch (e) { return ''; } };
+    const rv = (c, text, key, o) => this.say('"' + text + '"', Object.assign({ bat: true, key, rep: 40, why: 'rival radio', hdr: `HEARD · ${c.code} · ${tnm(c)}`, tc: tcol(c) }, o || {}));
+    const live = c => !c.dnf && !c.finished && !c.pitS && !c.cleared;
+    const ok = () => now - (st.batT || -99) > 8;
+    const fire = f => { if (ok() && f()) st.batT = now; };
+    st.n = (st.n || 0);
+    /* positions: who swapped with whom since the last look */
+    const pos = new Map(S.map((c, i) => [c, i + 1])), prev = st.bpos || null; st.bpos = pos;
+    if (prev && P.lap >= 1 && now - (G.raceStart || 0) > 25) {
+      const sw = [];
+      for (const [c, p] of pos) { const q = prev.get(c); if (q != null && q > p && p <= 8 && live(c)) { /* c moved up */
+          const d = S.find(x => x !== c && prev.get(x) === p && pos.get(x) > p && x !== c); if (d && live(d)) sw.push([c, d, p]); } }
+      for (const [c, d, p] of sw) {
+        if (c === P) { fire(() => this.say(`Got ${d.code}! P${p}. Now open a gap, don't give it back.`, { bat: true, key: 'pg' + d.code + P.lap, why: 'you passed ' + d.code })); }
+        else if (d === P) { fire(() => this.say(`${c.code} has got through. P${pos.get(P)}. Stay on him, he's in the dirty air.`, { bat: true, key: 'pl' + c.code + P.lap, why: c.code + ' passed you' })); }
+        else if (p <= 6) { st.n++; fire(() => st.n % 2 ? rv(d, pick(['He went round the outside, I had nothing to do.', 'I got a bad exit, he was straight past.', 'Come on, we are too slow in the straights!', 'He barely left me a car width, unbelievable.'], st.n), 'rd' + d.code + c.code + P.lap) : rv(c, pick(['Yes! That is how you do it.', 'Got him into turn one, brake late and hold on.', 'He was slow on the exit, easy move.', 'Gap is there, I am going for the next one.'], st.n), 'rc' + c.code + d.code + P.lap)); }
+      }
+    }
+    /* his own fight: a car right on him, or him right on a car */
+    const a = S[pi - 1], b = S[pi + 1];
+    if (b && live(b) && P.lap >= 2) { const g = gp(P, b); if (g > 0 && g < 0.55) fire(() => this.say(pick([`${b.code} is all over you, he has a run. Cover the inside.`, `${b.code} is in your mirrors, a car length. Defend!`, `${b.code} is attacking, stay tight.`], dist(b) | 0), { bat: true, key: 'at' + b.code + Math.floor(now / 40), why: b.code + ' attacking, gap ' + g.toFixed(2) })); }
+    if (a && live(a) && P.lap >= 2) { const g = gp(a, P); if (g > 0 && g < 0.5) fire(() => this.say(pick([`You're right with ${a.code}. Get a good exit and go for it.`, `${a.code} ahead, half a second. Look for the move.`, `Close on ${a.code}. Stay in his tow, keep the pressure on.`], dist(a) | 0), { bat: true, key: 'an' + a.code + Math.floor(now / 40), why: 'on ' + a.code + ', gap ' + g.toFixed(2) })); }
+    /* rival fights among the top six: a chaser right behind a car (not him) */
+    for (let i = 1; i < Math.min(6, S.length); i++) { const f = S[i - 1], c = S[i]; if (!f || !c || f === P || c === P || !live(f) || !live(c) || P.lap < 2) continue; const g = gp(f, c);
+      if (g > 0 && g < 0.4) { st.n++; fire(() => st.n % 3 ? rv(c, pick(['I am right with him, DRS and I am through.', 'Gearbox is fine, I am all over him, tell me when.', 'He is defending hard, I am looking for the gap.', 'Close up on him. One more lap and I have him.'], st.n), 'rf' + c.code + f.code + Math.floor(now / 45)) : rv(f, pick(['He is all over me, I am defending the inside.', 'I cannot shake him, he is stuck to my gearbox.', 'Stay out of my way, I am holding the line.'], st.n), 'rb' + f.code + c.code + Math.floor(now / 45))); break; } }
+    /* contact between the top cars (read from the stewards' log) */
+    const lg = G.stewLog || []; st.lgN = st.lgN == null ? lg.length : st.lgN;
+    for (; st.lgN < lg.length; st.lgN++) { const q = lg[st.lgN]; if (!q || !q.a || !q.b || q.vn < 7 || q.a === P || q.b === P) continue;
+      const pa = pos.get(q.a), pb = pos.get(q.b); if (!pa || !pb || Math.min(pa, pb) > 6) continue; if (now - (q.t0 || now) > 3) continue;
+      const w = q.f || (st.n % 2 ? q.a : q.b), o = w === q.a ? q.b : q.a; st.n++;
+      fire(() => rv(o, pick(['He turned in on me! Did you see that?!', 'He just drove into the side of me, unbelievable.', 'I felt that on the front wing, check the damage.', 'Come on, I was already there! He has to give me room.'], st.n), 'ct' + o.code + w.code + Math.round(now / 30), { force: false })); }
+  },
   // ---- polled each frame from the game loop ----
   tick(G, dt) {
     if (G && G.cars) try { for (const c of G.cars) { const t = c.tyre; if (t && t.l0 == null && !AGE.has(t)) { AGE.set(t, c.lap || 0); t._w0 = t.wear || 0; } else if (t && t.l0 != null && t._w0 == null) t._w0 = t.wear || 0; } } catch (e) {} /* s29g: tyre age + wear at fitting for the radio answers */
@@ -94,7 +135,7 @@ const R = window.Radio = {
     const st = this.st, S = G.standings(), pi = S.indexOf(P), pos = pi + 1, left = L - P.lap + 1, q = this.rule(G), w = P.tyre ? P.tyre.wear || 0 : 0;
     if (P.tyre !== st.tyObj) { st.tyObj = P.tyre; st.tyLap0 = P.lap; }
     if (st.pos0 == null && P.lap >= 1) st.pos0 = pos;
-    this.flush();
+    this.flush(); try { this.battle(G, S, pi); } catch (e) {}
     /* the briefing: laps, the tyre rule, rain if the forecast shows it (once, as the race starts) */
     if (!st.brief && now - (G.raceStart != null ? G.raceStart : now) > 3) { st.brief = 1; let r = '';
       const dq = (G.ts || G.quick) ? 'or we\'re disqualified' : 'or it\'s a 10 second penalty';
