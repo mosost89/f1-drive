@@ -227,7 +227,7 @@ const CH = window.Champ = {
     if (!this.quick) this.quick = { team: S.team, driver: S.driver, diff: S.diff, crashes: S.crashes, me: JSON.parse(JSON.stringify(S.me || {})) };
     S.team = c.team; S.driver = c.driver; S.diff = c.diff; S.crashes = c.crashes;
     S.me = c.me ? Object.assign({}, this.quick.me, c.me, { on: true }) : Object.assign({}, this.quick.me, { on: false });
-    const def = F.trackById(c.races[c.i]); const ctx = { laps: c.laps, diff: c.diff, round: c.i + 1, career: c.career ? 1 : 0, t0: c.t0, cid: c.cid, i: c.i }; /* s25d: career sessions drive a car at its real team pace (Game.careerParams) (s31f: t0 / cid / i so the career form walk can seed itself) */
+    window.F1D_PIT_ORDER = c.career && c.pitOrder ? c.pitOrder : null; /* s33z: pit boxes follow the previous season's constructors table */ const def = F.trackById(c.races[c.i]); const ctx = { laps: c.laps, diff: c.diff, round: c.i + 1, career: c.career ? 1 : 0, t0: c.t0, cid: c.cid, i: c.i }; /* s25d: career sessions drive a car at its real team pace (Game.careerParams) (s31f: t0 / cid / i so the career form walk can seed itself) */
     if (window.Weekend) { window.Weekend.begin(def, ctx, c); return; } /* s24c: FP1-3 / sprint weekends / quali / race, resumable (c.wk) */
     if (c.quali && c.wk && c.wk.i === c.i && c.wk.grid) { F.newWeekend(def); F.Game.start(def, { session: 'race', grid: c.wk.grid, champ: ctx }); return; } // qualifying already done this weekend: straight to the race, same grid
     if (c.quali) Q.weekend(def, ctx); else F.Game.start(def, { session: 'race', champ: ctx });

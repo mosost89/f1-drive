@@ -99,7 +99,7 @@ function newCareer(mode, me, team, settings) {
 function newSeasonObj(k) {
   const s = mySeat(k), drive = s ? s : { team: k.team, di: k.seat || 0 }, st = k.settings;
   const c = { races: CAL(), i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: k.reserve && !k.reserve.called ? true : st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
-    me: s ? { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' } : null, pts: {}, tpts: {}, results: [], over: false, s16: 1, career: 1, year: k.year, gridCfg: gridCfg(k), t0: Date.now() /* s28f: when the season started (its poles for the trophy room) */ };
+    me: s ? { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' } : null, pts: {}, tpts: {}, results: [], over: false, s16: 1, career: 1, year: k.year, gridCfg: gridCfg(k), pitOrder: (k.hist && k.hist.length && k.hist[k.hist.length - 1].tord) || null, t0: Date.now() /* s28f: when the season started (its poles for the trophy room) */ };
   saveSeason(c); k.proc = 0; k.h2h = { r: [0, 0], q: [0, 0] }; k.midDone = false; k.endDone = false; save(k); return c;
 }
 
@@ -551,7 +551,7 @@ function rankT(k, c) { return teamIds(k).map(t => ({ t, p: c.tpts[t] || 0 })).so
 function seasonEnd(k, c) {
   k.endDone = true; const mk = myKey(c), D = rankD(c), T = rankT(k, c);
   const myPos = D.findIndex(r => r.k === mk) + 1, tPos = T.findIndex(r => r.t === k.team) + 1;
-  const h = { year: k.year, team: k.team, teamName: teamName(k, k.team), pos: myPos || null, pts: c.pts[mk] || 0, tpos: tPos, tpts: c.tpts[k.team] || 0, wins: c.results.filter(r => r.res[0] && r.res[0].key === mk).length, champ: D[0] ? D[0].n.name : '', cteam: T[0] ? teamName(k, T[0].t) : '' };
+  const h = { tord: T.map(r => r.t), year: k.year, team: k.team, teamName: teamName(k, k.team), pos: myPos || null, pts: c.pts[mk] || 0, tpos: tPos, tpts: c.tpts[k.team] || 0, wins: c.results.filter(r => r.res[0] && r.res[0].key === mk).length, champ: D[0] ? D[0].n.name : '', cteam: T[0] ? teamName(k, T[0].t) : '' };
   /* s28f: the trophy room shows podiums, poles and the car number per season */
   try { h.pod = c.results.filter(r => { const x = (r.res || []).find(q => q.key === mk); return x && x.pos && x.pos <= 3; }).length; h.num = (c.me && c.me.num) || (k.me && k.me.num) || null; h.mode = k.mode; h.races = c.results.length; h.t0 = c.t0 || null; h.spr = sprKeep(c); h.spod = h.spr.filter(x => x.p && x.p <= 3).length; /* s30j: his sprints stay after the season (trophy room buckles, driver rating) */
     if (c.t0 && window.F1Archive) h.poles = window.F1Archive.hist().filter(r => r && r.champ && !r.champ.cid && r.ts >= c.t0 && r.poleMe).length; } catch (e) {}

@@ -987,7 +987,9 @@ const SCB = { v: 0.77, far: 0.97, nearM: 40, farM: 160, tightM: 50, maxL: 3.4, w
 const RF_V = 120 / 3.6; /* s25b: red-flag speed limit on the track (everyone, AI and him) */
 function stopTime(ai) { if (window.__stopT) return window.__stopT; const r = Math.random(); return 2.2 + Math.random() * 0.6 + (ai && r < 0.04 ? 1.5 + Math.random() * 2 : 0); } // s16: his stop and an AI's take the same time (only an AI has the odd sticky wheel nut) // ~2.1–3 s, the odd slow one (sticky wheel nut)
 const PIT_DEC = 22; // AI braking for the pit speed line: a normal braking zone, ends at the line (no sudden brake-check)
-function boxIdx(team) { const k = Math.max(0, TEAMS.findIndex(t => t.id === team.id)), n = TEAMS.length; return PIT.B0 + k * (n > 11 ? PIT.BS * 10 / (n - 1) : PIT.BS); } /* s25: a 12th team shares the same pit-box stretch (boxes ~10 m apart) */
+const PIT_ORD25 = ['mclaren', 'mercedes', 'redbull', 'ferrari', 'williams', 'rb', 'aston', 'haas', 'audi', 'alpine', 'cadillac']; /* s33z (the player Nov 30: the pit-lane order follows the previous year's constructors standings): 2025 final table (McLaren 833, Mercedes 469, Red Bull 451, Ferrari 398, Williams 137, Racing Bulls 92, Aston 89, Haas 79, Sauber 70, Alpine 22; Cadillac new = last). Champion = box nearest the pit entry. A career season uses the season before it (window.F1D_PIT_ORDER, set by champ.js). */
+function pitRank(team) { const ord = (Array.isArray(window.F1D_PIT_ORDER) && window.F1D_PIT_ORDER.length ? window.F1D_PIT_ORDER : PIT_ORD25), key = ord.join(',') + '|' + TEAMS.length; if (pitRank.key !== key) { pitRank.key = key; const m = {}; let r = 0; ord.forEach(id => { if (TEAMS.some(t => t.id === id) && m[id] == null) m[id] = r++; }); TEAMS.forEach(t => { if (m[t.id] == null) m[t.id] = r++; }); pitRank.m = m; } const v = pitRank.m[team.id]; return v == null ? Math.max(0, TEAMS.findIndex(t => t.id === team.id)) : v; }
+function boxIdx(team) { const k = pitRank(team), n = TEAMS.length; return PIT.B0 + k * (n > 11 ? PIT.BS * 10 / (n - 1) : PIT.BS); } /* s25: a 12th team shares the same pit-box stretch (boxes ~10 m apart) */
 function aiStartTyre(c, L) { const r = Math.random(), g = c.gridPos || 11; // front of the grid leans Medium, the back gambles on Softs or goes long on Hards
   if (L < 5) return r < 0.7 ? 'S' : 'M'; if (g <= 6) return r < 0.3 ? 'S' : r < 0.85 ? 'M' : 'H'; if (g >= 15) return r < 0.45 ? 'S' : r < 0.7 ? 'M' : 'H'; return r < 0.38 ? 'S' : r < 0.82 ? 'M' : 'H'; }
 function aiNextTyre(cur, left) { const r = Math.random(); if (cur === 'S') return left > 4 && r < 0.6 ? 'H' : 'M'; if (cur === 'H') return left <= 4 || r < 0.55 ? 'S' : 'M'; return left > 5 && r < 0.65 ? 'H' : 'S'; }
@@ -2805,7 +2807,7 @@ const Game = {
     if (!this.cv) return; const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.w = this.cv.clientWidth; this.h = this.cv.clientHeight; this.cv.width = Math.round(this.w * dpr); this.cv.height = Math.round(this.h * dpr); this.dpr = dpr;
   },
-  start(def, opts) {
+  start(def, opts) { if (!(opts && opts.champ && opts.champ.career)) window.F1D_PIT_ORDER = null; /* s33z: only a career race uses the season-before pit order */
     opts = opts || {}; this.lastOpts = opts; CFX = formCtxOf(opts.champ); /* s32z: the career pace layer follows the session (null outside career) */ this.chal = opts.challenge || null; this.mp = opts.mp || null; // s23 ghost challenge · s23b live room
     show('race'); { const bf = $('#blueF'); if (bf) bf.classList.remove('on'); } // s17: no blue flag left over from the last race
     HALF_W = widthFor(def); SETUP = setupFor(def);
