@@ -2,7 +2,7 @@
    s25f: join.html (invite landing) is never touched by the worker.
    index.html, every navigation and version.json: network first (so the auto-update always sees a new version), cache when offline.
    everything else: this version's cache first (every file URL carries ?v=<version>, so a new version's files never come from an old cache). */
-const VER = 's34d';
+const VER = 's34e';
 const CACHE = 'f1d-' + VER;
 const ASSETS = ["./", "manifest.webmanifest", "version.json", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "leaflet.css?v=s33b", "leaflet.js?v=s33b", "style.css?v=s33b", "tracks.js?v=s33b", "flags.js?v=s33b", "classic.js?v=s33b", "game.js?v=s33b", "champ.js?v=s33b", "archive.js?v=s33b", "sound.js?v=s33b", "snd/eng26.wav?v=s33b", "radio.js?v=s33b", "three.module.min.js?v=s33b", "car3d.js?v=s33b", "garage3d.js?v=s33b", "classic3d.js?v=s33b", "helmetdesigner.js?v=s33b", "helmet3d.js?v=s33b", "crew3d.js?v=s33b", "track3d.js?v=s33b", "view3d.js?v=s33b", "podium.js?v=s33b", "trophies.js?v=s33b", "tdesign.js?v=s33b", "troom.js?v=s33b", "title.js?v=s33b", "chal.js?v=s33b", "net.js?v=s33b", "mp.js?v=s33b", "credits.html", "drivers.js?v=s33b", "menu.js?v=s33b", "career.js?v=s33b", "sync.js?v=s33b", "weekend.js?v=s33b", "tyres.js?v=s33b", "night3d.js?v=s33b", "fonts/tw-400-normal.woff2", "fonts/tw-700-normal.woff2", "fonts/tw-900-normal.woff2", "fonts/tw-700-italic.woff2"];
 /* s23g: podium anthems live in their own cache that survives version updates (not prefixed f1d-), filled in the background so the game install never waits on it */

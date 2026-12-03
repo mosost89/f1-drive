@@ -591,6 +591,20 @@ function regen(k) { /* a new (fictional) junior, so the ladder never runs dry */
 }
 /* s34d (the player, Dec 3: "one is cancelled... put there the news of the season"): a new season's calendar news. Venues that drop off are written up as real
    cancellations (a reason, the round, who takes the date), the new ones as new or returning, and an opener swap. k.snews keeps them (pinned at the top of the inbox page). */
+/* s34e (the player, Dec 3: "every driver that announced for the next season"): at rollover every seat of the new year is announced in the inbox. Changes and re-signings get a line
+   each (a new driver's own line is the "signs for" line written where the seat is filled); the full line-up of every team is pinned in the year's season news. */
+function seatNews(k, prevSeats, prevUntil, told) {
+  const nm = c => c === 'ME' ? (k.me && k.me.name) || 'You' : (drv(c) || {}).name || c, was = {}; Object.keys(prevSeats).forEach(t => prevSeats[t].forEach(c => { if (c) was[c] = t; }));
+  const L = [], G = [], y = k.year;
+  const ord = teamIds(k).slice().sort((a, b) => carGap(k, a) - carGap(k, b));
+  ord.forEach(t => { const ss = (k.seats[t] || []).filter(Boolean); if (!ss.length) return;
+    G.push(`\u{1F4CB} ${teamName(k, t)} ${y}: ${ss.map(nm).join(' / ')}`);
+    ss.forEach(c => { if (c === 'ME' || told.has(c)) return; const ct = k.ct[c] || {};
+      if (was[c] && was[c] !== t) L.push(`\u270D\uFE0F ${nm(c)} moves from ${teamName(k, was[c])} to ${teamName(k, t)} for ${y}.`);
+      else if (was[c] && prevUntil[c] != null && prevUntil[c] < y) L.push(`\u270D\uFE0F RE-SIGNED: ${nm(c)} stays at ${teamName(k, t)} for ${y}${ct.until ? ' (contract to ' + ct.until + ')' : ''}.`); }); });
+  const kept = G.length ? [`\u{1F4CB} All ${G.length} ${y} line-ups are announced (full list in the season news).`] : [];
+  return { news: L.concat(kept), grid: G };
+}
 const CANCEL_WHY = ['the promoter and the organisers could not agree a new hosting deal', 'the circuit failed its safety inspection', 'the local authorities pulled the event permit', 'flooding damaged the circuit and the repairs will not finish in time', 'a funding dispute over the hosting fee', 'a resurfacing project that overran', 'a clash with a national event the series would not move for', 'the local organisers going into administration'];
 function calNews(k, prev, next) {
   const nm = id => { const d = F.trackById(id); return d ? d.name : String(id); }, seen = new Set(k.calSeen || CAL()), L = [];
@@ -605,6 +619,7 @@ function calNews(k, prev, next) {
 }
 function nextSeason(k) {
   const prevCal = (() => { try { const sc = season(); return sc && sc.races ? sc.races.slice() : calFor(k.year); } catch (e) { return calFor(k.year); } })(); /* s34d */
+  const prevSeats = JSON.parse(JSON.stringify(k.seats || {})), prevUntil = {}; Object.keys(k.ct || {}).forEach(c => { prevUntil[c] = k.ct[c] && k.ct[c].until; }); const told = new Set(); /* s34e */
   const news = []; k.comp = null; comps(k); k.compPen = null; /* s33a: every season starts on fresh components */ k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
   if (k.mode === 'rookie' && k.accepted) { const a = k.accepted, s = mySeat(k), out = k.seats[a.team][a.di];
     k.seats[a.team][a.di] = 'ME'; if (s) k.seats[s.team][s.di] = out; k.team = a.team; k.seat = a.di; if (out) k.ct[out] = { until: k.year + 1, salary: (drv(out) || {}).salary || 1 };
@@ -612,7 +627,7 @@ function nextSeason(k) {
     news.push(`You join ${teamName(k, a.team)} for ${k.year}. ${(drv(out) || {}).name || out} takes your old seat at ${s ? teamName(k, s.team) : ''}.`); k.accepted = null; }
   k.offers = [];
   if (k.mode === 'owner') (k.seats[OWN_ID] || []).forEach((x, i) => { if (!x || x === 'ME') return; const ct = k.ct[x]; if (ct && ct.until < k.year) { k.seats[OWN_ID][i] = null; news.push(`${(drv(x) || {}).name} leaves ${k.extra.name}${ct.rival ? ' for ' + teamName(k, ct.rival) : ''}.`);
-      if (ct.rival) { const ss = k.seats[ct.rival], di = ovr(ss[0]) <= ovr(ss[1]) ? 0 : 1; news.push(`${(drv(ss[di]) || {}).name} is dropped by ${teamName(k, ct.rival)}.`); ss[di] = x; k.ct[x] = { until: k.year + 2, salary: (drv(x) || {}).salary }; } } });
+      if (ct.rival) { const ss = k.seats[ct.rival], di = ovr(ss[0]) <= ovr(ss[1]) ? 0 : 1; news.push(`${(drv(ss[di]) || {}).name} is dropped by ${teamName(k, ct.rival)}.`); ss[di] = x; told.add(x); news.push(`\u270D\uFE0F ${(drv(x) || {}).name} signs for ${teamName(k, ct.rival)} for ${k.year}.`); k.ct[x] = { until: k.year + 2, salary: (drv(x) || {}).salary }; } } });
   evolve(k); useDB(k);
   const pool0 = seatedCodes(k).concat(DB.LIST.filter(d => DB.isFree(d)).map(d => d.code));
   pool0.forEach(code => { const d = drv(code); if (!d || k.retired.includes(code) || d.cat === 'ME') return; const age = DB.age(d, k.year), o = d.ovr;
@@ -623,13 +638,13 @@ function nextSeason(k) {
     const pool = DB.LIST.filter(d => !taken.has(d.code) && !k.retired.includes(d.code) && d.cat !== 'ME').map(d => ({ d, s: d.ovr + rnd(0, 3.5) + (DB.age(d, k.year) < 24 ? 1 : 0) })).sort((a, b) => b.s - a.s);
     const pick = pool[0] && pool[0].d; if (!pick) return; k.seats[t][di] = pick.code; k.ct[pick.code] = { until: k.year + 1 + (Math.random() < 0.5 ? 1 : 0), salary: pick.salary };
     const r = k.rat[pick.code] || (k.rat[pick.code] = { pace: pick.pace, racecraft: pick.racecraft, wet: pick.wet, consistency: pick.consistency }); const was = pick.cat; r.cat = 'F1'; r.team = t;
-    news.push(`${was === 'F2' || was === 'F3' ? '⬆️ ' + DB.CAT_NAME[was] + ' driver' : 'Free agent'} ${pick.name} gets the ${teamName(k, t)} seat.`); }));
+    told.add(pick.code); news.push(`\u270D\uFE0F ${pick.name} signs for ${teamName(k, t)} for ${k.year}${was === 'F2' || was === 'F3' ? ' (' + (was === 'F2' ? 'promoted from F2' : 'promoted from F3') + ')' : ' (free agent)'}.`); }));
   Object.keys(k.rat).forEach(code => { const r = k.rat[code]; if (r.cat === 'F1' && !seatedCodes(k).includes(code)) { r.cat = 'EX'; r.team = ''; } });
   DB.LIST.forEach(d => { if (d.cat === 'F3' && DB.age(d, k.year) >= 19 && Math.random() < 0.6) { const r = k.rat[d.code] || (k.rat[d.code] = { pace: d.pace, racecraft: d.racecraft, wet: d.wet, consistency: d.consistency }); r.cat = 'F2'; } });
   useDB(k); let guard = 0; while (DB.LIST.filter(d => (d.cat === 'F2' || d.cat === 'F3') && !k.retired.includes(d.code) && !seatedCodes(k).includes(d.code)).length < 22 && guard++ < 30) regen(k);
   seatedCodes(k).forEach(code => { const ct = k.ct[code] || (k.ct[code] = { until: k.year, salary: (drv(code) || {}).salary || 1 }); if (ct.until < k.year) { ct.until = k.year + 1 + (Math.random() < 0.4 ? 1 : 0); ct.salary = (drv(code) || {}).salary || ct.salary; } ct.expiring = false; ct.rival = null; });
   if (k.mode === 'owner') { const sal = (k.seats[OWN_ID] || []).filter(x => x && x !== 'ME').reduce((a, x) => a + ((k.ct[x] || {}).salary || 0), 0), fee = eng(k).fee; k.owner.budget = Math.round((k.owner.budget - sal - fee) * 10) / 10; news.push(`${k.year} costs: engine ${money(fee)} + salaries ${money(sal)}. Budget now ${money(k.owner.budget)}.`); }
-  k.news = news.reverse().concat(k.news); try { k.news = calNews(k, prevCal, calFor(k.year)).concat(k.news); } catch (e) { console.warn('calNews', e); } k.news = k.news.slice(0, 120); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
+  k.news = news.reverse().concat(k.news); let sn = { news: [], grid: [] }; try { sn = seatNews(k, prevSeats, prevUntil, told); } catch (e) { console.warn('seatNews', e); } try { const cl = calNews(k, prevCal, calFor(k.year)); k.news = cl.concat(sn.news).concat(k.news); if (k.snews && k.snews[0] && k.snews[0].year === k.year) k.snews[0].lines = k.snews[0].lines.concat(news.filter(x => /signs for|retires|is dropped|You join/.test(x)).reverse(), sn.news.slice(0, -1), sn.grid); } catch (e) { console.warn('calNews', e); k.news = sn.news.concat(k.news); } k.news = k.news.slice(0, 120); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
   newSeasonObj(k); C.enter(load());
 }
 
