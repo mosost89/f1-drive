@@ -6,6 +6,15 @@
 const F = window.F1D, S = F.state, LS = F.LS, esc = F.esc, $ = s => document.querySelector(s), DB = window.F1DB, MN = window.F1Menu;
 const KEY = 'career_season', CH = () => window.Champ;
 const CAL = () => F.TRACKS.filter(t => t.cat === 'current').map(t => t.id); /* the real 2026 calendar, in order */
+/* s33z (the player Nov 30: "the calendar changes between seasons"): 2026 runs the real calendar. From 2027 four venues rotate out each year for new or returning ones; the same year always gives the same calendar (seeded by the year, so a reload or a second look never reshuffles it). The rounds with a fixed role stay put: the opener, Suzuka, the sprint weekends (rounds 2, 6, 7, 11, 14, 18), Monaco, Spa, Monza and the Abu Dhabi finale. Each year starts from the 2026 list, so a venue that rotated out comes back. A season already saved keeps its own c.races, so no archived season changes. */
+const CAL_KEEP = new Set([1, 2, 3, 6, 7, 8, 11, 12, 14, 15, 18, 24]), CAL_POOL = ['th-2028', 'sa-2028', 'rw-2030', 'il-2026', 'it-1953', 'pt-2008', 'tr-2005', 'de-1927', 'it-1914', 'za-1961', 'my-1999', 'de-1932'];
+function calFor(year) {
+  const base = CAL(); if (!(year > 2026)) return base;
+  let s = (year * 2654435761) >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const slots = base.map((_, i) => i).filter(i => !CAL_KEEP.has(i + 1)), pool = CAL_POOL.filter(id => F.trackById(id) && base.indexOf(id) < 0), out = base.slice();
+  for (let n = 0; n < 4 && slots.length && pool.length; n++) { const a = slots.splice(Math.floor(rnd() * slots.length), 1)[0], b = pool.splice(Math.floor(rnd() * pool.length), 1)[0]; out[a] = b; }
+  return out;
+}
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const ENGINES = [
   { id: 'mercedes', name: 'Mercedes', gap: -0.003, fee: 4.5, trait: { power: -0.0008 }, note: 'strongest 2026 power unit' },
@@ -98,7 +107,7 @@ function newCareer(mode, me, team, settings) {
 }
 function newSeasonObj(k) {
   const s = mySeat(k), drive = s ? s : { team: k.team, di: k.seat || 0 }, st = k.settings;
-  const c = { races: CAL(), i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: k.reserve && !k.reserve.called ? true : st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
+  const c = { races: calFor(k.year), i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: k.reserve && !k.reserve.called ? true : st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
     me: s ? { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' } : null, pts: {}, tpts: {}, results: [], over: false, s16: 1, career: 1, year: k.year, gridCfg: gridCfg(k), pitOrder: (k.hist && k.hist.length && k.hist[k.hist.length - 1].tord) || null, t0: Date.now() /* s28f: when the season started (its poles for the trophy room) */ };
   saveSeason(c); k.proc = 0; k.h2h = { r: [0, 0], q: [0, 0] }; k.midDone = false; k.endDone = false; save(k); return c;
 }
@@ -139,7 +148,7 @@ const C = window.Career = {
   applyGridPenalties: applyCareerGridPenalties,
   expOf: team => { const k = load(); return k ? expPos(k, team) : null; }, /* s30j: the driver rating (archive.js) reads what a career car is expected to get */
   sprints: () => { const k = load(); return k ? (k.hist || []).filter(h => Array.isArray(h.spr)).map(h => ({ year: h.year, t0: h.t0 || null, team: h.team, spr: h.spr })) : []; }, /* s30j: finished seasons' sprints */
-  /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); },
+  /* used by the tests */ _sim: n => simAll(n), _state: () => ({ k: load(), c: season() }), ENGINES, repNeed: id => repNeed(load(), id), gridCfg: () => gridCfg(load()), _new: (mode, me, team, st) => { const k = newCareer(mode, me, team, st); newSeasonObj(k); return C.enter(k); }, _next: () => { nextSeason(load()); return load(); }, _cal: calFor,
   _save: k => save(k), _offers: when => { const k = load(); makeOffers(k, when || 'end'); save(k); return k.offers; }, _neg: (i, lever) => negPush(load(), i, lever), _accept: i => acceptOffer(load(), i), _expEase: () => load().expEase || null, _exp: team => { const k = load(); return expPos(k, team) + expEaseOf(k, team); }, _uiOffers: () => { drawOffers(load()); return body().innerHTML; }, _uiNeg: i => { drawNeg(load(), i); return body().innerHTML; }, /* s33c: the negotiation test hooks */
   _callUp: why => { const k = load(); callUp(k, season(), why || 'fp'); return load(); }, /* s33i */ _rivEv: (round, nm) => { const k = load(); rivalryEvents(k, season(), round, nm || 'Japan'); save(k); return k.rivEv || null; }, /* s33d: the rivalry event test hook */ _silly: round => { const k = load(); sillySeason(k, season(), round); save(k); return load().silly || null; }, /* s33e: the silly-season test hook */ _press: (res, round, nm) => { const k = load(); pressFeed(k, season(), res, round, nm || 'Japan'); save(k); return k.news[0] || null; }, /* s33g: the post-race press test hook */ _hireRaw: (i, code) => { const k = load(); const d = drv(code); k.owner.budget = Math.round((k.owner.budget - d.salary) * 10) / 10; k.seats[OWN_ID][i] = code; k.ct[code] = { until: k.year + 1, salary: d.salary }; save(k); C.enter(k); return k; }
 };
