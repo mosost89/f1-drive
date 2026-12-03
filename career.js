@@ -7,7 +7,7 @@ const F = window.F1D, S = F.state, LS = F.LS, esc = F.esc, $ = s => document.que
 const KEY = 'career_season', CH = () => window.Champ;
 const CAL = () => F.TRACKS.filter(t => t.cat === 'current').map(t => t.id); /* the real 2026 calendar, in order */
 /* s33z/s34b (the player Nov 30: "the calendar changes between seasons"; Dec 3: "only tracks used lately, not very old ones: Portugal, Turkey, Malaysia, Imola, Sochi, France; the finale is Abu Dhabi, the starter is mostly Australia or Bahrain"): 2026 runs the real calendar. From 2027 the opener is Australia or Bahrain (they swap places), Abu Dhabi stays the finale, and four other rounds swap for venues from a pool of recent real hosts: Portimao, Istanbul, Sepang, Imola, Sochi, Paul Ricard, plus the future ones he named (Kyalami, Bangkok, Qiddiya). The same year always gives the same calendar (seeded by the year). Each year starts from the 2026 list, so a venue that rotated out comes back. Fixed rounds: the opener and Bahrain's slot, China and the other sprint weekends (rounds 2, 6, 7, 11, 14, 18), Suzuka, Monaco, Spa, Monza and the finale. A season already saved keeps its own c.races, so no archived season changes. */
-const CAL_KEEP = new Set([1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 15, 18, 24]), CAL_POOL = ['pt-2008', 'tr-2005', 'my-1999', 'it-1953', 'ru-2014', 'fr-1969', 'za-1961', 'th-2028', 'sa-2028'];
+const CAL_KEEP = new Set([1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 15, 18, 24]), CAL_POOL = ['pt-2008', 'tr-2005', 'my-1999', 'it-1953', 'ru-2014', 'fr-1969', 'za-1961', 'th-2028', 'sa-2028', 'de-1927', 'de-1932', 'it-1914'];
 function calFor(year) {
   const base = CAL(); if (!(year > 2026)) return base;
   let s = (year * 2654435761) >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -383,7 +383,7 @@ function process(k, c) {
   }
   SO.forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: this weekend's sprint (its Grand Prix is still to come) */
   k.spv = SPR_V;
-  k.proc = c.results.length; k.news = k.news.slice(0, 30);
+  k.proc = c.results.length; k.news = k.news.slice(0, 120); /* s34d: was 30 */
   if (k.reserve && !k.reserve.called && c.results.length >= 5) callUp(k, c, 'earn'); /* s33i */
   if (k.mode === 'rookie' && !k.midDone && c.results.length >= Math.floor(c.races.length / 2)) { k.midDone = true; makeOffers(k, 'mid'); }
   if (c.over && !k.endDone) seasonEnd(k, c);
@@ -589,7 +589,22 @@ function regen(k) { /* a new (fictional) junior, so the ladder never runs dry */
   const base = rnd(60, 70), d = { code, name: FIRST[Math.floor(Math.random() * FIRST.length)] + ' ' + LAST[Math.floor(Math.random() * LAST.length)], nat: NATS[Math.floor(Math.random() * NATS.length)], born: k.year - Math.floor(rnd(17, 20)), num: 2 + Math.floor(Math.random() * 97), cat: 'F3', team: '', pace: Math.round(base + rnd(0, 3)), racecraft: Math.round(base), wet: Math.round(base - rnd(0, 2)), consistency: Math.round(base - rnd(0, 2)), last: 'F3 ' + k.year };
   d.ovr = DB.ovrOf(d); d.salary = DB.salaryOf(d.ovr); k.regens.push(Object.assign({}, d)); DB.LIST.push(d); DB.BY[code] = d; return d;
 }
+/* s34d (the player, Dec 3: "one is cancelled... put there the news of the season"): a new season's calendar news. Venues that drop off are written up as real
+   cancellations (a reason, the round, who takes the date), the new ones as new or returning, and an opener swap. k.snews keeps them (pinned at the top of the inbox page). */
+const CANCEL_WHY = ['the promoter and the organisers could not agree a new hosting deal', 'the circuit failed its safety inspection', 'the local authorities pulled the event permit', 'flooding damaged the circuit and the repairs will not finish in time', 'a funding dispute over the hosting fee', 'a resurfacing project that overran', 'a clash with a national event the series would not move for', 'the local organisers going into administration'];
+function calNews(k, prev, next) {
+  const nm = id => { const d = F.trackById(id); return d ? d.name : String(id); }, seen = new Set(k.calSeen || CAL()), L = [];
+  const gone = prev.filter(id => next.indexOf(id) < 0), come = next.filter(id => prev.indexOf(id) < 0);
+  gone.forEach((id, n) => { const i = prev.indexOf(id); L.push(`\u274C CANCELLED: the ${nm(id)} round (R${i + 1} in ${k.year - 1}) is off the ${k.year} calendar after ${CANCEL_WHY[(k.year * 7 + i * 3 + n) % CANCEL_WHY.length]}.`); });
+  come.forEach(id => L.push(`${seen.has(id) ? '\u21A9\uFE0F' : '\u{1F195}'} ${nm(id)} ${seen.has(id) ? 'is back on the calendar' : 'joins the calendar for the first time'} at round ${next.indexOf(id) + 1}.`));
+  if (next[0] !== prev[0]) L.push(`\u{1F501} The ${k.year} season opens at ${nm(next[0])} instead of ${nm(prev[0])}, which moves to round ${next.indexOf(prev[0]) + 1}.`);
+  L.unshift(`\u{1F4F0} ${k.year} CALENDAR: ${next.length} rounds, opening at ${nm(next[0])} and ending at ${nm(next[next.length - 1])}. ${gone.length ? gone.length + ' round' + (gone.length > 1 ? 's' : '') + ' cancelled, ' + come.length + ' in.' : 'Same venues as last year.'}`);
+  k.calSeen = Array.from(new Set(Array.from(seen).concat(prev, next)));
+  k.snews = [{ year: k.year, lines: L }].concat((k.snews || []).filter(x => x.year !== k.year)).slice(0, 12);
+  return L;
+}
 function nextSeason(k) {
+  const prevCal = (() => { try { const sc = season(); return sc && sc.races ? sc.races.slice() : calFor(k.year); } catch (e) { return calFor(k.year); } })(); /* s34d */
   const news = []; k.comp = null; comps(k); k.compPen = null; /* s33a: every season starts on fresh components */ k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
   if (k.mode === 'rookie' && k.accepted) { const a = k.accepted, s = mySeat(k), out = k.seats[a.team][a.di];
     k.seats[a.team][a.di] = 'ME'; if (s) k.seats[s.team][s.di] = out; k.team = a.team; k.seat = a.di; if (out) k.ct[out] = { until: k.year + 1, salary: (drv(out) || {}).salary || 1 };
@@ -614,7 +629,7 @@ function nextSeason(k) {
   useDB(k); let guard = 0; while (DB.LIST.filter(d => (d.cat === 'F2' || d.cat === 'F3') && !k.retired.includes(d.code) && !seatedCodes(k).includes(d.code)).length < 22 && guard++ < 30) regen(k);
   seatedCodes(k).forEach(code => { const ct = k.ct[code] || (k.ct[code] = { until: k.year, salary: (drv(code) || {}).salary || 1 }); if (ct.until < k.year) { ct.until = k.year + 1 + (Math.random() < 0.4 ? 1 : 0); ct.salary = (drv(code) || {}).salary || ct.salary; } ct.expiring = false; ct.rival = null; });
   if (k.mode === 'owner') { const sal = (k.seats[OWN_ID] || []).filter(x => x && x !== 'ME').reduce((a, x) => a + ((k.ct[x] || {}).salary || 0), 0), fee = eng(k).fee; k.owner.budget = Math.round((k.owner.budget - sal - fee) * 10) / 10; news.push(`${k.year} costs: engine ${money(fee)} + salaries ${money(sal)}. Budget now ${money(k.owner.budget)}.`); }
-  k.news = news.reverse().concat(k.news).slice(0, 40); k.endDone = false; save(k);
+  k.news = news.reverse().concat(k.news); try { k.news = calNews(k, prevCal, calFor(k.year)).concat(k.news); } catch (e) { console.warn('calNews', e); } k.news = k.news.slice(0, 120); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
   newSeasonObj(k); C.enter(load());
 }
 
@@ -641,7 +656,7 @@ ${numRow(k)}
       <div class="row"><span>Points</span><b>${c.pts[mk] || 0} – ${c.pts[mateCode(k)] || 0}</b></div><div class="row"><span>Best</span><b>${hs.best}</b></div></div>${k.rivEv && k.rivEv.year === k.year && k.rivEv.partRound ? `<div class="canews" style="margin:4px 0">🔧 The new wing: ${k.rivEv.partTo === 'ME' ? 'on your car' : 'on his car'} (round ${k.rivEv.partRound})</div>` : ''}${h2hHTML(k, c)}
       <div class="row"><span>Car ${tierRank(k, s.team)}/11 on pace · AI</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div></div>
     ${compHTML(k, c)}
-    <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
+    <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}${inboxBtn(k)}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
   </div>
   <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
   bindHome(); bindCommon(k, c); bindDiff(); /* s32x: the driver-career AI select had no handler (only the owner screen bound it), so Pro flipped back */
@@ -677,7 +692,7 @@ function bindComp() {
     save(kk); C.enter(kk); draw(); });
 }
 function bindCommon(k, c) {
-  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; }; bindNum(); bindComp(); /* s33a */
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; }; on('#caInbox', () => drawInbox(load())); bindNum(); bindComp(); /* s33a */
   on('#caPlay', () => { const kk = C.enter(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } if (kk.mode === 'owner' && kk.owner.boss && !mySeat(kk)) { alert('You are the team boss only: sim the weekend, or put yourself or pick a driver\'s car under Drivers.'); return; } CH()._go = true; CH().next(); });
   on('#caSim', () => { const kk = C.enter(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } simRound(kk, season()); process(kk, season()); draw(); });
   on('#caSimAll', () => { const kk = load(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } if (!confirm('Simulate every remaining round of this season?')) return; simAll(99); draw(); });
@@ -696,6 +711,15 @@ function drawGrid(k) {
 let negMsg = null; /* s33c: the last thing a team said in the talks, shown on the offers screens */
 function acceptOffer(k, i) { const o = k.offers[i]; if (!o) return; k.accepted = { team: o.team, di: o.di, expEase: o.expEase || 0, years: o.years, salary: o.salary }; /* s33c: negotiated terms travel with the signature */
   k.news.unshift(`✍️ You sign for ${teamName(k, o.team)} from ${o.year + 1}.`); k.offers = []; negMsg = null; save(k); draw(); }
+/* s34d: the full inbox: every message (newest first, the save keeps 120) on a page that scrolls, with the season news (calendar, cancellations) pinned on top. */
+function inboxBtn(k) { return `<button class="btn" id="caInbox" type="button" style="width:100%;margin-top:6px">\u{1F4EC} OPEN INBOX (${(k.news || []).length})</button>`; }
+function drawInbox(k) {
+  const sn = (k.snews || []).map(x => `<div class="capanel" style="--a:#3671C6"><h4>\u{1F4F0} ${x.year} season news</h4><div class="canews">${x.lines.map(n => `<div>${esc(n)}</div>`).join('')}</div></div>`).join('');
+  body().innerHTML = `<div class="ca cainb">${head(k, 'INBOX', (k.news || []).length + ' messages')}${sn}
+    <div class="capanel" style="--a:#ffd200"><h4>All messages \u00B7 newest first</h4><div class="canews">${newsView(k, 200).map(n => `<div>${esc(n)}</div>`).join('') || '<div>Nothing yet.</div>'}</div></div>
+    <div class="cabtns cainbk"><button class="btn big" id="caBack">\u2039 BACK</button></div></div>`;
+  bindHome(); $('#caBack').onclick = () => draw(); body().scrollTop = 0;
+}
 function drawOffers(k) {
   body().innerHTML = `<div class="ca">${head(k, 'CONTRACT OFFERS', 'reputation ' + Math.round(k.rep) + '/100')}
     ${negMsg ? `<div class="capanel" style="--a:${negMsg.ok ? '#3bd16f' : '#e10600'}"><div class="canews">${esc(negMsg.t)}</div></div>` : ''}
@@ -744,7 +768,7 @@ function drawSeasonEnd(k, c) {
    <div class="capanel" style="--a:#3bd16f">${own ? `<h4>Money</h4><div class="row"><span>Prize money (P${inc.tpos})</span><b>${money(inc.prize)}</b></div><div class="row"><span>Sponsors (${esc(k.owner.spons)})</span><b>${money(inc.sp)}</b></div><div class="row"><span>Budget</span><b>${money(k.owner.budget)}</b></div><div class="row"><span>Team reputation</span><b>${Math.round(k.rep)}/100</b></div>` :
      `<h4>Your season</h4><div class="row"><span>Wins</span><b>${h.wins}</b></div><div class="row"><span>Reputation</span><b>${Math.round(k.rep)}/100</b></div><div class="row"><span>Sprint podiums</span><b>${h.spod || 0}</b></div><div class="row"><span>Driver rating</span><b>${(rtg(null) || {}).ovr || '–'} OVR</b></div><div class="row"><span>Head-to-head (races)</span><b>${k.h2h.r[0]}–${k.h2h.r[1]}</b></div>`}</div>
    <div class="capanel" style="--a:#e10600">${own ? `<h4>Contracts</h4>${exp.map(x => { const d = drv(x), ct = k.ct[x], fee = Math.round(d.salary * (ct.rival ? 1.6 : 1) * 10) / 10; return `<div class="row"><span>${esc(d.name)}${ct.rival ? ' <small style="color:#ff5a4f">' + esc(teamName(k, ct.rival)) + ' bid</small>' : ''}</span><button class="btn small" data-rs="${x}" data-fee="${fee}">RE-SIGN ${money(fee)}</button></div>`; }).join('') || '<div class="canews">No contracts end this year.</div>'}` :
-     `<h4>Offers for ${k.year + 1}</h4>${k.accepted ? `<div class="row"><span>Signed</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : k.offers.length ? `<button class="btn primary" id="caOffers" style="width:100%">📩 ${k.offers.length} OFFER${k.offers.length > 1 ? 'S' : ''}</button>` : '<div class="canews">No offers. Stay and fight.</div>'}`}<div class="canews" style="margin-top:6px">${newsView(k, 4).map(n => `<div>${esc(n)}</div>`).join('')}</div></div></div>
+     `<h4>Offers for ${k.year + 1}</h4>${k.accepted ? `<div class="row"><span>Signed</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : k.offers.length ? `<button class="btn primary" id="caOffers" style="width:100%">📩 ${k.offers.length} OFFER${k.offers.length > 1 ? 'S' : ''}</button>` : '<div class="canews">No offers. Stay and fight.</div>'}`}<div class="canews" style="margin-top:6px">${newsView(k, 4).map(n => `<div>${esc(n)}</div>`).join('')}</div>${inboxBtn(k)}</div></div>
    <div class="cabtns"><button class="btn big primary" id="caNext">START ${k.year + 1} SEASON ›</button><button class="btn big" id="caStand">STANDINGS</button></div></div>`;
   bindHome(); bindCommon(k, c);
   $('#caNext').onclick = () => { nextSeason(load()); draw(); };
@@ -786,7 +810,7 @@ function drawOwner(k, c) {
      if (x === 'ME') return `<div class="row"><span>${flag(k.me.nat)} <b>${esc(k.me.name)}</b> (you) ${ovrHTML(k.me.ovr)} <small style="color:#aaa">#${esc(String(k.me.num || ''))}</small></span><span><b style="color:#ffd200">YOU DRIVE</b> <button class="btn small xs" data-out="${i}" title="Step out of the car: hire a driver for this seat and run the team as the boss">STEP OUT</button></span></div>${numRow(k)}`;
      const d = drv(x) || {}, ct = k.ct[x] || {}; return `<div class="row"><span>${flag(d.nat)} <b>${esc(DB.lastName(d.name))}</b> ${ovrHTML(d.ovr)} <small style="color:#999">${money(ct.salary || 0)} · to ${ct.until || k.year}</small></span><span>${!c.me ? `<button class="btn small xs${i === c.driver && !o.boss ? ' primary' : ''}" data-drive="${i}">${i === c.driver && !o.boss ? 'YOU DRIVE' : 'DRIVE'}</button>${k.me ? `<button class="btn small xs" data-in="${i}" title="Put yourself back in this seat; he goes back to the free agents">ME IN</button>` : ''}` : ''}<button class="btn small xs" data-rel="${i}">✕</button></span></div>`; }).join('')}
      ${!c.me ? `<div class="row"><span>${o.boss ? '👔 <b>Team boss only</b>: no car of yours on track, sim each weekend' : 'You drive a hired driver\'s car in races'}</span><button class="btn small xs${o.boss ? ' primary' : ''}" id="caBoss">${o.boss ? 'BOSS ONLY ✓' : 'BOSS ONLY'}</button></div>` : ''}
-     <div class="canews" style="margin-top:4px">${newsView(k, 3).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
+     <div class="canews" style="margin-top:4px">${newsView(k, 3).map(n => `<div>${esc(n)}</div>`).join('')}</div>${inboxBtn(k)}</div>
   </div>
   <div class="cabtns">${!c.me && o.boss ? '' : `<button class="btn big primary" id="caPlay">▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}</button>`}<button class="btn big${!c.me && o.boss ? ' primary' : ''}" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
   bindHome(); bindCommon(k, c); bindSeats();
