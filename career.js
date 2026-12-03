@@ -6,13 +6,14 @@
 const F = window.F1D, S = F.state, LS = F.LS, esc = F.esc, $ = s => document.querySelector(s), DB = window.F1DB, MN = window.F1Menu;
 const KEY = 'career_season', CH = () => window.Champ;
 const CAL = () => F.TRACKS.filter(t => t.cat === 'current').map(t => t.id); /* the real 2026 calendar, in order */
-/* s33z (the player Nov 30: "the calendar changes between seasons"): 2026 runs the real calendar. From 2027 four venues rotate out each year for new or returning ones; the same year always gives the same calendar (seeded by the year, so a reload or a second look never reshuffles it). The rounds with a fixed role stay put: the opener, Suzuka, the sprint weekends (rounds 2, 6, 7, 11, 14, 18), Monaco, Spa, Monza and the Abu Dhabi finale. Each year starts from the 2026 list, so a venue that rotated out comes back. A season already saved keeps its own c.races, so no archived season changes. */
-const CAL_KEEP = new Set([1, 2, 3, 6, 7, 8, 11, 12, 14, 15, 18, 24]), CAL_POOL = ['th-2028', 'sa-2028', 'rw-2030', 'il-2026', 'it-1953', 'pt-2008', 'tr-2005', 'de-1927', 'it-1914', 'za-1961', 'my-1999', 'de-1932'];
+/* s33z/s34b (the player Nov 30: "the calendar changes between seasons"; Dec 3: "only tracks used lately, not very old ones: Portugal, Turkey, Malaysia, Imola, Sochi, France; the finale is Abu Dhabi, the starter is mostly Australia or Bahrain"): 2026 runs the real calendar. From 2027 the opener is Australia or Bahrain (they swap places), Abu Dhabi stays the finale, and four other rounds swap for venues from a pool of recent real hosts: Portimao, Istanbul, Sepang, Imola, Sochi, Paul Ricard, plus the future ones he named (Kyalami, Bangkok, Qiddiya). The same year always gives the same calendar (seeded by the year). Each year starts from the 2026 list, so a venue that rotated out comes back. Fixed rounds: the opener and Bahrain's slot, China and the other sprint weekends (rounds 2, 6, 7, 11, 14, 18), Suzuka, Monaco, Spa, Monza and the finale. A season already saved keeps its own c.races, so no archived season changes. */
+const CAL_KEEP = new Set([1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 15, 18, 24]), CAL_POOL = ['pt-2008', 'tr-2005', 'my-1999', 'it-1953', 'ru-2014', 'fr-1969', 'za-1961', 'th-2028', 'sa-2028'];
 function calFor(year) {
   const base = CAL(); if (!(year > 2026)) return base;
   let s = (year * 2654435761) >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
   const slots = base.map((_, i) => i).filter(i => !CAL_KEEP.has(i + 1)), pool = CAL_POOL.filter(id => F.trackById(id) && base.indexOf(id) < 0), out = base.slice();
   for (let n = 0; n < 4 && slots.length && pool.length; n++) { const a = slots.splice(Math.floor(rnd() * slots.length), 1)[0], b = pool.splice(Math.floor(rnd() * pool.length), 1)[0]; out[a] = b; }
+  const ia = out.indexOf('au-1953'), ib = out.indexOf('bh-2002'); if (ia === 0 && ib > 0 && rnd() < 0.5) { out[0] = 'bh-2002'; out[ib] = 'au-1953'; } /* the opener: Bahrain in some years, Australia in the rest */
   return out;
 }
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
