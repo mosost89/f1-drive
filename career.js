@@ -511,11 +511,14 @@ function negPush(k, i, lever) {
 }
 
 /* ---------- simulated sessions ---------- */
+/* s34c (R: "the standings around him should not feel fixed"): a per-weekend team swing for SIMMED rounds only (quali, sprint and race of one round share it). Driven races never read it. SIM_TS = the swing size; a team's draw is gauss() * SIM_TS, so about 0.3 x SIM_TS (a few tenths of a second) one way or the other. */
+const SIM_TS = 0.025; let simTs = null;
+function teamSwing(k, def, team) { const key = k.year + ':' + (def && def.id), A = window.__simTS != null ? +window.__simTS : SIM_TS; if (!simTs || simTs.key !== key) simTs = { key, v: {} }; if (simTs.v[team] == null) simTs.v[team] = gauss() * A; return simTs.v[team]; }
 function simOrder(k, entries, def, quali, sprint) {
   return entries.map(e => { const d = drv(e.code) || {}, cons = (e.me ? (k.me || {}).ovr : d.consistency) || 75;
     const sig = (quali ? 0.0026 : 0.0036) * (1.3 - cons / 200), g = F.paceGap(e.me ? '__ME' : e.code, e.team, def, quali);
     const rel = F.RELIAB[e.team] || 1.6, pDnf = quali ? 0 : (0.035 * rel / 1.57 + 0.018) * (sprint ? 0.4 : 1);
-    const weekendSwing = (k.weekendSwing && k.weekendSwing[e.code] || 0) + (k.weekendTeamSwing && k.weekendTeamSwing[e.team] || 0);
+    const weekendSwing = (k.weekendSwing && k.weekendSwing[e.code] || 0) + (k.weekendTeamSwing && k.weekendTeamSwing[e.team] || 0) - teamSwing(k, def, e.team);
     const strategySwing = !quali && !sprint ? (k.weekendStrategy && k.weekendStrategy[e.code] || 0) : 0;
     return Object.assign({}, e, { sc: g - weekendSwing - strategySwing + gauss() * sig * 1.25 + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); }) /* s32z: form and tech moved into paceGap, so the sims and the driven weekends read the same table */
     .sort((a, b) => (a.dnf - b.dnf) || a.sc - b.sc);
