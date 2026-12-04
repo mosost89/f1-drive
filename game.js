@@ -4537,6 +4537,7 @@ const Game = {
   // s33h: your race in 3 moments - lights out, his best on-track pass, his longest wheel-to-wheel battle, kept as replay clips for the results panel
   hlSnap(kind, tc, extra) { const B = this.rpB; if (!B || B.length < 12) return null; const fr = B.filter(f => f.t >= tc - 5 && f.t <= tc + 3).slice(); if (fr.length < 10) return null;
     return Object.assign({ kind, tc, fr, ev: (this.rpEv || []).filter(e => e.t >= fr[0].t - 0.05 && e.t <= fr[fr.length - 1].t) }, extra || {}); },
+  hlMinD(cl, i, j) { let m = 1e9; for (const f of cl.fr) { const dx = f.a[i * 4] - f.a[j * 4], dy = f.a[i * 4 + 1] - f.a[j * 4 + 1], d = dx * dx + dy * dy; if (d < m) m = d; } return Math.sqrt(m); }, /* s34q: the closest two cars come inside a clip */
   hlTick() { if (this.mp || this.raceStart == null) return; const H = this.hl || (this.hl = { start: null, pass: null, passV: -1, bat: null, batT: 0, pos0: null, t: 0 });
     const now = this.time; if (now < H.t) return; H.t = now + 0.5;
     if (!H.start && now >= this.raceStart + 6) { const cl = this.hlSnap('start', this.raceStart + 3, { title: 'LIGHTS OUT' }); if (cl) H.start = cl; }
@@ -4545,11 +4546,18 @@ const Game = {
     const N = this.T.N, pd = (P.lap - 1) * N + P.prog, md = o => Math.abs(((o.lap - 1) * N + o.prog) - pd) * (this.T.step || 2);
     if (H.pos0 == null) H.pos0 = pi;
     else { if (pi < H.pos0) { const o = S[pi + 1]; /* the car he just went past */
-        if (o && !o.dnf && !o.pitS && !P.pitS && md(o) < 90) { const v = (S.length - pi) * 10; if (v > H.passV) { const cl = this.hlSnap('pass', now - 3, { title: 'THE PASS ON ' + esc(o.code || o.driver || '') }); if (cl) { H.pass = cl; H.passV = v; } } } }
+        if (o && !o.dnf && !o.pitS && !P.pitS && md(o) < 90 && !pitBound(this, this.T, o) && !(this.sc && this.sc.on)) { /* s34q: not a car on its way into the pits, not a safety-car shuffle; the snapshot comes ~3 s later, so the clip shows the whole move and the completed pass, not just the run-up */
+          if (H.pend) { H.pend.gain += H.pos0 - pi; H.pend.t = now; H.pend.k = this.cars.indexOf(o); H.pend.code = o.code || o.driver || ''; } /* a double pass: one clip around the last move, scored for every car in it */
+          else H.pend = { t: now, k: this.cars.indexOf(o), gain: H.pos0 - pi, code: o.code || o.driver || '' }; } }
       H.pos0 = pi; }
-    let best = null, bd = 1e9; /* battle: inside ~1.5 s of a car on his lap, ahead or behind */
+    if (H.pend && now >= H.pend.t + 3.2) { const pe = H.pend; H.pend = null;
+      const cl = this.hlSnap('pass', pe.t, { title: 'THE PASS ON ' + esc(pe.code), pk: pe.k });
+      if (cl) { const S2 = this.standings(), stillAhead = S2.indexOf(this.cars[pe.k]) > S2.indexOf(P), m = this.hlMinD(cl, this.cars.indexOf(P), pe.k);
+        if (m < 14 && stillAhead) { const v = (S.length - pi) * 10 + (pe.gain - 1) * 30; if (v > H.passV) { H.pass = cl; H.passV = v; } } } } /* s34q: it only counts as his pass if they were actually alongside and it stuck */
+    let best = null, bd = 1e9; /* battle: well under a second from a car on his lap, ahead or behind */
     S.forEach(o => { if (o === P || o.dnf || o.finished || o.lap !== P.lap) return; const d = md(o); if (d < bd) { bd = d; best = o; } });
-    if (best && bd < 80 && !P.pitS && !best.pitS) { H.batT += 0.5; if (H.batT >= 5 && (!H.bat || H.batT > H.bat._bt)) { const cl = this.hlSnap('battle', now - 4, { title: 'WHEEL TO WHEEL WITH ' + esc(best.code || best.driver || '') }); if (cl) { cl._bt = H.batT; H.bat = cl; } } }
+    if (best && bd < 42 && !P.pitS && !best.pitS) { H.batT += 0.5; if (H.batT >= 5 && (!H.bat || H.batT > H.bat._bt)) { const cl = this.hlSnap('battle', now - 4, { title: 'WHEEL TO WHEEL WITH ' + esc(best.code || best.driver || ''), bk: this.cars.indexOf(best) });
+        if (cl) { if (this.hlMinD(cl, this.cars.indexOf(P), this.cars.indexOf(best)) < 11) { cl._bt = H.batT; H.bat = cl; } else H.batT = 3; } } } /* s34q: side-by-side at some point in the clip, or it was only follow-my-leader */
     else H.batT = 0; },
   hlPanel() { if (this.mp || this.session !== 'race') return; const H = this.hl; if (!H) return;
     const clips = [H.start, H.pass, H.bat].filter(Boolean); if (!clips.length) return;
@@ -4559,11 +4567,10 @@ const Game = {
     const body = $('#pBody'), ttl = body.querySelector('.rtitle'); body.insertBefore(d, ttl ? ttl.nextSibling : body.firstChild);
     d.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const cl = (this.hlList || [])[+b.dataset.i]; if (!cl || this.replay) return; if (this.replayStart(cl.tc, this.player, cl)) { this._hlP = true; $('#pauseMenu').classList.remove('on'); } })); },
   replayStart(tc, c, clip) { const B = this.rpB; if (this.mp || this.replay || (!clip && (!B || B.length < 12))) return false; c = c || this.player; const fr = clip ? clip.fr : B.filter(f => f.t >= tc - 5 && f.t <= tc + 3); if (fr.length < 10) return false; /* s33h: a saved clip replays after the race too */
-    const T = this.T, N = T.N, i = this.cars.indexOf(c), cf = fr.find(f => f.t >= tc) || fr[fr.length - 1], ix = ((cf.a[i * 4 + 3] | 0) % N + N) % N, cx = cf.a[i * 4], cy = cf.a[i * 4 + 1];
-    const nxT = -T.TY[ix], nyT = T.TX[ix], lat = (cx - T.X[ix]) * nxT + (cy - T.Y[ix]) * nyT, sd = lat >= 0 ? 1 : -1, j = ((ix - Math.round(26 / (T.step || 2))) % N + N) % N, off = HALF_W + 10;
-    const pos = { x: T.X[j] - T.TY[j] * off * sd, y: T.Y[j] + T.TX[j] * off * sd, h: 5.2, fov: 32 }; /* h: above the car's road */
+    const T = this.T, N = T.N, i = this.cars.indexOf(c), cf = fr[0], ix = ((cf.a[i * 4 + 3] | 0) % N + N) % N, cx = cf.a[i * 4], cy = cf.a[i * 4 + 1];
     const save = this.cars.map(o => ({ x: o.x, y: o.y, h: o.h, idx: o.idx, gone: o.gone, lift: o._lift, spinT: o.spinT }));
-    this.replay = { fr, t: fr[0].t, save, c, ev: clip ? (clip.ev || []).slice() : (this.rpEv || []).filter(e => e.t >= fr[0].t - 0.05 && e.t <= fr[fr.length - 1].t), cut: this.cut };
+    this.replay = { fr, t: fr[0].t, save, c, ev: clip ? (clip.ev || []).slice() : (this.rpEv || []).filter(e => e.t >= fr[0].t - 0.05 && e.t <= fr[fr.length - 1].t), cut: this.cut, px: null, spd: null, camT: 0, camI: null, sd: 0 };
+    const pos = this.rpCam(this.replay, ix, cx, cy); /* s34q: a TV camera ahead of the car, not a fixed one far behind it */
     this.cut = { c, t0: this.time, dur: 1e9, cam: 'tv', pos }; this.cars.forEach(o => { o.gone = false; o._lift = 0; });
     if (window.View3D && window.View3D.partsClear) window.View3D.partsClear();
     let ov = $('#rpOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'rpOv'; ov.className = 'rpov'; ov.innerHTML = '⟲ REPLAY<small>tap to skip</small>'; ($('#race') || document.body).appendChild(ov); ov.addEventListener('click', e => { e.stopPropagation(); Game.replayEnd(); }); }
@@ -4571,7 +4578,20 @@ const Game = {
   replayStep(dt) { const R = this.replay; if (!R) return; R.t += dt * 0.8; const fr = R.fr; if (R.t >= fr[fr.length - 1].t) { this.replayEnd(); return; }
     let k = 0; while (k < fr.length - 2 && fr[k + 1].t <= R.t) k++; const f0 = fr[k], f1 = fr[k + 1], u = Math.max(0, Math.min(1, (R.t - f0.t) / Math.max(1e-3, f1.t - f0.t)));
     this.cars.forEach((o, i) => { if (i * 4 + 3 >= f0.a.length) return; const a = f0.a, b = f1.a; o.x = a[i * 4] + (b[i * 4] - a[i * 4]) * u; o.y = a[i * 4 + 1] + (b[i * 4 + 1] - a[i * 4 + 1]) * u; let dh = b[i * 4 + 2] - a[i * 4 + 2]; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; o.h = a[i * 4 + 2] + dh * u; o.idx = Math.round(a[i * 4 + 3]); });
+    const c2 = R.c, T2 = this.T, N2 = T2.N, st2 = T2.step || 2; /* s34q: TV cuts - the camera sits ahead of the car and jumps to the next spot as the car reaches it, like a broadcast */
+    if (dt > 0 && R.px != null) { const mv = Math.hypot(c2.x - R.px, c2.y - R.py) / (dt * 0.8); if (mv < 200) R.spd = R.spd == null ? mv : R.spd + (mv - R.spd) * 0.25; }
+    R.px = c2.x; R.py = c2.y; R.camT = (R.camT || 0) + dt * 0.8;
+    if (this.cut && this.cut.cam === 'tv') { let di = R.camI == null ? -1e9 : ((R.camI - c2.idx) % N2 + N2) % N2; if (di > N2 / 2) di -= N2;
+      if (R.camI == null || di * st2 < 7 || R.camT > 3.2) { this.cut.pos = this.rpCam(R, ((c2.idx % N2) + N2) % N2, c2.x, c2.y); R.camT = 0; } }
     while (R.ev.length && R.ev[0].t <= R.t) { const e = R.ev.shift(), c = this.cars[e.k]; if (c && window.View3D && window.View3D.crashBurst) try { window.View3D.crashBurst(c, e.sev, this); } catch (er) {} } },
+  rpCam(R, ix, cx, cy) { /* s34q: plant the next TV camera ahead of the car, trackside on alternating sides, riding the ground there */
+    const T = this.T, N = T.N, st = T.step || 2, c = R ? R.c : this.player, spd = R && R.spd != null ? R.spd : 45, ah = Math.max(14, Math.min(42, spd * 0.8));
+    const j = ((ix + Math.round(ah / st)) % N + N) % N, sd = R && R.sd ? -R.sd : (((cx - T.X[ix]) * -T.TY[ix] + (cy - T.Y[ix]) * T.TX[ix]) >= 0 ? 1 : -1), off = HALF_W + 8;
+    const px = T.X[j] - T.TY[j] * off * sd, py = T.Y[j] + T.TX[j] * off * sd;
+    let h = 5.2;
+    if (window.F1D && window.F1D.surfZ) { const gz = window.F1D.surfZ(T, j, px, py), cz = window.F1D.surfZ(T, ix, cx, cy); if (isFinite(gz) && isFinite(cz)) h = Math.max(2.6, Math.min(9, gz - cz + 4.6)); }
+    if (R) { R.sd = sd; R.camI = j; }
+    return { x: px, y: py, h, fov: 32 }; },
   replayEnd() { const R = this.replay; if (!R) return; this.replay = null; this.cars.forEach((o, i) => { const s = R.save[i]; if (!s) return; o.x = s.x; o.y = s.y; o.h = s.h; o.idx = s.idx; o.gone = s.gone; o._lift = s.lift; }); this.cut = null; const ov = $('#rpOv'); if (ov) ov.classList.remove('on'); this.rpDone = true;
     const b = $('#specReplay'); if (b) b.style.display = this.mp ? 'none' : ''; if (this._hlP) { this._hlP = false; const pm = $('#pauseMenu'); if (pm && pm.classList.contains('res')) pm.classList.add('on'); } /* s33h */ },
   // lap-1 pile-ups (the player: rare, a bit more likely in the rain): AI cars only, unless he drives into it himself
