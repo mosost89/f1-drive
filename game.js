@@ -96,6 +96,7 @@ let state = {
   fpLen: LS.get('fpLen', 'short'), tod: LS.get('tod', 'auto'), /* s28s: the formation-lap setting is gone (championship + career races always have one, nothing else does); an old saved 'formLap' is ignored */ /* s24c: Day / Night (auto = the real session time) */
   rline: (v => v === 'full' || v === 'corners' ? v : 'off')(LS.get('rline', 'off')), /* s28y: racing line off | corners | full (visual only) */
   cockpit: LS.get('cockpit', 'real') === 'clear' ? 'clear' : 'real', /* s29c: cockpit view real (halo, low eye) | clear (higher eye, no halo) */
+  proQB: LS.get('proQB', null), proWkN: LS.get('proWkN', 0), /* s34j: the Pro weekend benchmark and the quick-weekend roll it is keyed to survive a reload */
   fail: LS.get('fail', 'rare') // s22b: his own car's mechanical failures: off | rare | real
 };
 const myTracks = () => LS.get('mytracks', []);
@@ -1230,7 +1231,7 @@ function stepCar(c, T, inp, dt) {
   if (c.steer < target) c.steer = Math.min(target, c.steer + rate * dt); else c.steer = Math.max(target, c.steer - rate * dt);
   const wk = c.wetK || 1; // s11: track wetness × tyre (1 on a dry track on slicks: unchanged)
   const LK = c.lkOK ? lockStep(c, T, inp, dt, speed, wk) : 0; // s23f: a locked front wheel
-  let grip = gripAt(p.grip, speed, p.aero) * (c.gripK || 1) * wk * (A ? 1.12 : 1) * (c.mGrip || 1) * (c.dirtyK || 1) * (c.pudK || 1) * (c.wingK || 1) * (c.dGrip || 1) * (inp.brake > 0 ? c.dGripB || 1 : 1) * (c.flat ? LKC.flatGrip : 1) * (c.ttK || 1) * (c.aeG || 1); /* s29m: less downforce with the wings open */ /* s28a: tyre temperature */ // s23f: a flat-spotted tyre // s23e: a puncture / damage (worse under braking) // s23c: dirty air behind a car in a corner; a puddle (s23d) // s22b: × a puncture // s16: aero grip grows with speed
+  let grip = gripAt(p.grip, speed, p.aero) * (c.gripK || 1) * (c.qBoost || 1) * wk /* s34j: qBoost - the Pro weekend-benchmark grip allowance, kept apart from the tyre factor so wear logic is untouched */ * (A ? 1.12 : 1) * (c.mGrip || 1) * (c.dirtyK || 1) * (c.pudK || 1) * (c.wingK || 1) * (c.dGrip || 1) * (inp.brake > 0 ? c.dGripB || 1 : 1) * (c.flat ? LKC.flatGrip : 1) * (c.ttK || 1) * (c.aeG || 1); /* s29m: less downforce with the wings open */ /* s28a: tyre temperature */ // s23f: a flat-spotted tyre // s23e: a puncture / damage (worse under braking) // s23c: dirty air behind a car in a corner; a puddle (s23d) // s22b: × a puncture // s16: aero grip grows with speed
   if (onGrass) grip *= roK === 'pgrass' ? 0.34 : roK === 'grass' ? 0.3 : roK === 'gravel' ? 0.4 : roK === 'asphalt' || roK === 'walls' ? 0.88 : 0.45; else if (T.BK && T.BK[ni] && !c.pitS) grip *= 1 + T.BK[ni]; // s13: a banked corner holds the car in
   let yaw;
   if (A) {
@@ -1523,7 +1524,7 @@ function careerSwing(code, team, seed, round) { let v = clamp(walkN('T|' + team,
   if ((CAR_GAP[team] != null ? CAR_GAP[team] : 0.05) >= 0.03) v += walkN('S|' + code, seed, round, 11, 0.005);
   const w = wonderOf(seed, round); if (w && w.code === code) v += w.boost;
   return clamp(v, -0.02, 0.015); }
-function newWeekend(def, fc) { const f = {}, q = {}; allDrivers().forEach(d => { f[d.code] = (Math.random() + Math.random() - 1) * 0.004 + (fc ? clamp(formWalk(d.code, fc.seed, fc.round), -0.0065, 0.0065) : 0); q[d.code] = (Math.random() + Math.random() - 1) * 0.003; /* s9/s23c: small weekend swings, so the tiers stay clearly apart (s31f: + the career form walk when fc) */ }); if (fc) f.__ME = clamp(formWalk('__ME', fc.seed, fc.round), -0.006, 0.006); WK = { id: def && def.id, f, q, aston: Math.random() }; if (state.diff === 'pro') WK.pro = proWeekend(); return WK; }
+function newWeekend(def, fc) { state.proWkN = (state.proWkN || 0) + 1; LS.set('proWkN', state.proWkN); const f = {}, q = {}; allDrivers().forEach(d => { f[d.code] = (Math.random() + Math.random() - 1) * 0.004 + (fc ? clamp(formWalk(d.code, fc.seed, fc.round), -0.0065, 0.0065) : 0); q[d.code] = (Math.random() + Math.random() - 1) * 0.003; /* s9/s23c: small weekend swings, so the tiers stay clearly apart (s31f: + the career form walk when fc) */ }); if (fc) f.__ME = clamp(formWalk('__ME', fc.seed, fc.round), -0.006, 0.006); WK = { id: def && def.id, f, q, aston: Math.random() }; if (state.diff === 'pro') WK.pro = proWeekend(); return WK; }
 /* s30w PRO (the player, Nov 9: "make it more realistic and less predictable ... the grid is too predictable", "the top teams fight better but ... sometimes someone else grabs it"):
    on Pro every weekend also rolls, on top of the driver's small form swing above:
    - tf: the car's form at this track (upgrades, the track suits it or not): top teams sd ~0.15 %, the rest ~0.2 %; now and then one team has a great weekend (-0.5 %)
@@ -1726,9 +1727,35 @@ function calibrateProQ(G, T) {
     // Match the car the player would get in this mode. Career car tiers/upgrades remain real car differences.
     let p = G.careerCar ? careerParams(c.team, T) : carParams(c.team);
     if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true, (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006 ? techFl : 0) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
-    const h = proQHuman(T, p); if (!h) { const r = proQReference(T, p); if (!r) { c.qCtrl = null; return; } c.p = p; c.qCtrl = r.q; c.prof = proQProfile(T, p, r.q); c.target = r.t; return; } /* s33p: no verified humanized lap -> the full measured limit, never a made-up one */
-    c.p = h.p; c.qCtrl = h.q; c.prof = proQProfile(T, h.p, h.q); c.target = h.t; c.skill = 1; c.aggr = AGGR.pro;
-  }); return true;
+    const h = proQHuman(T, p); if (!h) { const r = proQReference(T, p); if (!r) { c.qCtrl = null; return; } c.p = p; c.qCtrl = r.q; c.prof = proQProfile(T, p, r.q); c.target = r.t; c.qPot = r.t; c.qH = null; return; } /* s33p: no verified humanized lap -> the full measured limit, never a made-up one */
+    c.p = h.p; c.qCtrl = h.q; c.prof = proQProfile(T, h.p, h.q); c.target = h.t; c.qPot = h.t; c.qH = h; c.skill = 1; c.aggr = AGGR.pro; /* s34j: qPot/qH - its own potential and humanized lap, the benchmark floor and boost source */
+  });
+  const b0 = Math.min(...G.cars.filter(c => c.isAI && c.qPot != null).map(c => c.qPot)); G.cars.forEach(c => { if (c.isAI && c.qPot != null) c.qGap = c.qPot - b0; }); /* s34j: tier gaps behind the fastest car, frozen for the weekend benchmark */
+  proQBenchApply(G, T); /* s34j: a benchmark set earlier this weekend (SQ before Q) applies from the start of this session too */
+  return true;
+}
+const PRO_Q_BOOST_MAX = 1.6; /* s34j: the most grip a benchmarked AI car can be given (user, Dec 4: if he can make the lap the top cars should match it). Measured at Canada: x1.4 is a legal 63.5 s; the bisection finds the lightest allowance that lands on each target, and a controller illegal at the cap walks down to what it can hold */
+const proQBCache = new Map();
+function proQBoostFor(T, h, tgt) { /* s34j: the grip allowance that makes this car's own driven lap land on the benchmark target. Bisected with the lap simulator, so every target stays a real, legal, driven lap. Cached per track/car/target */
+  if (!h || tgt >= h.t) return { gk: 1, q: h && h.q, ps: h && h.p, t: h && h.t };
+  const key = [T.def.id, T.N, h.p.vmax, h.p.acc, h.p.grip, Math.round(tgt * 50) / 50].join('|'); if (proQBCache.has(key)) return proQBCache.get(key);
+  const at = gk => { const ps = { vmax: h.p.vmax, acc: h.p.acc, grip: h.p.grip * gk }; const x = proQTrial(T, ps, h.q); return x ? { gk, q: h.q, ps, t: x.t } : null; };
+  let cap = at(PRO_Q_BOOST_MAX), g2 = PRO_Q_BOOST_MAX - 0.1; while (!cap && g2 > 1.02) { cap = at(g2); g2 -= 0.1; } /* a controller illegal at the cap still gets the most it can hold */
+  if (!cap) cap = { gk: 1, q: h.q, ps: h.p, t: h.t };
+  let out = cap;
+  if (cap.t <= tgt) { let lo = 1, hi = cap.gk; for (let i = 0; i < 6; i++) { const mid = (lo + hi) / 2, x = at(mid); if (x && x.t <= tgt) { hi = mid; out = x; } else lo = mid; } } /* the lightest allowance that lands on the target */
+  proQBCache.set(key, out); return out;
+}
+function proQBenchKey(G) { const ch = G && G.champ; return ch ? 'c' + (ch.cid || '') + ':' + (ch.i != null ? ch.i : ch.round) : 'w' + (state.proWkN || 0); }
+function proQBench(G) { if (window.__proQB != null) return state.diff === 'pro' ? window.__proQB : null; const b = state.proQB; return b && G && b.key === proQBenchKey(G) && state.diff === 'pro' ? b.t : null; } /* s34j: his weekend benchmark, keyed to the career round or the quick-weekend roll so a new weekend always resets it */
+function proQBenchApply(G, T) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
+  const B = proQBench(G); if (!B || !G.cars) return;
+  const anchor = B * 0.998;
+  G.cars.forEach(c => { if (!c.isAI || c.qPot == null || !c.qH) return;
+    const tgt = Math.min(anchor + c.qGap, c.qPot * 1.005); /* the floor: a junk first lap never slows the field below its own potential */
+    const b = proQBoostFor(T, c.qH, tgt);
+    c.target = b.t < tgt ? b.t : tgt; c.qCtrl = b.q; c.qBoost = b.gk; c.prof = proQProfile(T, b.ps, b.q);
+  });
 }
 const HARD_Q = 0.965; /* s33f (the player, Nov 30: "quiliy should be quick I shouldn't get pole every time... it should be close" - pole in China by ~3 s, 3.2 s over P2 in Bahrain Q1, both on Hard): the Hard field ~3.5 % quicker in QUALIFYING only (race pace keeps DIFF_Q x HARD_RACE; the harder racing is its own stage). Measured: his Bahrain Q1 lap ~86.6 s vs the P1 target 89.8 s; x0.965 puts P1 ~86.7, so pole is a perfect-lap fight decided by tenths, never given. Pro untouched. */
 const HARD_RACE = 0.998; /* s30f: on Hard the race pace is another 0.3 % quicker on top (0.9815 x 0.998 = 0.9795 of the s30d reference), so a near-perfect driver who qualifies P1-P4 still has to fight for the win; Easy / Medium have no race factor */ /* s28h (the player: "easy mode slightly easier and hard mode slightly harder"): easy +1.3 % lap time, hard 1 % quicker (was 1.035 / 1.0) */ // s23e1: the field's pace by difficulty (was 12 % / 5 % slower, and Hard had a perfect lap from him ~P15–P20)
@@ -1738,9 +1765,10 @@ const PRO_R_TRIM = 1.009; /* s33q: the humanized reference on fresh mediums vs s
 function calibrateField(G, T) {
   if (state.diff === 'pro' && G.session === 'quali' && calibrateProQ(G, T)) return;
   const dk = DIFF[state.diff] ? state.diff : 'medium', R = trackRef(T);
-  let proR = false, ref = R.ref * humanK(T.def) * paceFix(T.def) * DIFF_Q[dk] * (dk === 'hard' && G.session === 'quali' ? HARD_Q : 1) * (dk === 'pro' && G.session === 'quali' ? 0.968 : 1) * ((dk === 'hard' || dk === 'pro') && G.session === 'race' ? HARD_RACE : 1);
+  let proR = false, hBase = null, ref = R.ref * humanK(T.def) * paceFix(T.def) * DIFF_Q[dk] * (dk === 'hard' && G.session === 'quali' ? HARD_Q : 1) * (dk === 'pro' && G.session === 'quali' ? 0.968 : 1) * ((dk === 'hard' || dk === 'pro') && G.session === 'race' ? HARD_RACE : 1);
   if (dk === 'pro' && G.session === 'race' && !PRO_Q_UNRESOLVED.has(T.def.id)) { /* s33q (the player, Nov 30: "I started p6 ... and I won 30 seconds ahead"): Pro RACE pace anchors to the same measured car/track potential as quali, in race trim - a win is earned in seconds, never 30 */
-    const h0 = proQHuman(T, carParams(teamById('mercedes'))); if (h0) { ref = h0.t * PRO_R_TRIM; proR = true; }
+    const h0 = proQHuman(T, carParams(teamById('mercedes'))); if (h0) { ref = h0.t * PRO_R_TRIM; proR = true; hBase = h0; }
+    const B = dk === 'pro' ? proQBench(G) : null; if (B && h0) ref = Math.min(B * 0.998, h0.t * 1.005) * PRO_R_TRIM; /* s34j: the weekend benchmark anchors the race too (same floor rule) */
   }
   G.refLap = ref; AIP = dk === 'pro' && !window.__s30wNoAIP ? AIP_PRO : null; TY_LIN = dk === 'pro' ? 0.18 : 0.05; /* s30w */ G.diff = dk; const gk = gapK(ref); // s23e1: Hard = a perfect lap from him is right at pole; Medium / Easy a little / a lot slower
   const vm = Math.pow(1 / DIFF[dk], 0.6); // slower difficulties are also a bit slower on the straights
@@ -1752,6 +1780,10 @@ function calibrateField(G, T) {
       let p = G.careerCar ? careerParams(c.team, T) : carParams(c.team);
       if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true, (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006 ? techFl : 0) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
       const h = proQHuman(T, p); if (h) target = h.t * PRO_R_TRIM;
+      const B = proQBench(G); if (B && h && hBase) { /* s34j */
+        const tgt = Math.min(B * 0.998 + (h.t - hBase.t), h.t * 1.005), b = proQBoostFor(T, h, tgt);
+        target = (b.t < tgt ? b.t : tgt) * PRO_R_TRIM; c.qBoost = b.gk; /* the same grip allowance lets it actually run the benchmarked race pace */
+      }
     }
     c.target = target;
     const tb = carParams(c.team), sl = 1 / Math.max(0.2, F.slope || 1); F.team = F.team || {};
@@ -2873,7 +2905,7 @@ const Game = {
     /* s28c: tyre sets per weekend (tyres.js): the weekend's store, or a race-only allocation for a single race; none in multiplayer */
     this.ts = window.TS && !this.mp && !this.quick && (isRace || isQ) ? /* s28h: quick races: unlimited tyres (every compound new, no allocation) */ (opts.ts || (isRace ? window.TS.begin(def, 'gp', { laps: L0 }) : null)) : null; this.tsSel = null; this._tsr = null;
     if (this.ts) { window.TS.enter(this.ts, (opts.sessKey || (isRace ? 'race' : 'q')) + (isQ ? (opts.fp ? 'fp' + opts.fp : 'r' + (opts.q || 1)) : '')); if (isQ && this.ts.wk) this.wearK = this.ts.wk; }
-    this.cars.forEach(c => { c.pitS = null; c.pitDone = false; c.pitPen = 0; c.gripK = 1;
+    this.cars.forEach(c => { c.pitS = null; c.pitDone = false; c.pitPen = 0; c.gripK = 1; /* s34j: qBoost is NOT reset here - calibrateField ran already and the benchmark allowance must survive session init (fresh cars start without one) */
       c.tyre = isRace ? { c: c.isAI ? (this.diff === 'pro' && this.pitOn && !this.sprint && !this.mp && !this.mpGuest && L0 >= 5 && !(this.wx && this.wx.w > 0.1) ? this.proStartTyre(c, L0) : aiStartTyre(c, L0)) : (opts.startTyre || state.startTyre || 'M'), wear: 0 } : null; c.used = c.tyre ? [c.tyre.c] : []; c.nextTyre = null; c._wc = null; c._lift = 0; c._wOut = 0; c._wHide = false;
       if (isQ) { c.tyre = { c: c.isAI ? (opts.q === 1 && Math.random() < 0.12 ? 'M' : 'S') : (state.qTyre || 'S'), wear: 0 }; if (opts.ts && opts.sq && (opts.q || 1) < 3) c.tyre.c = 'M'; else if (opts.ts && opts.fp) c.tyre.c = c.isAI ? ['M', 'H', 'S'][Math.floor(Math.random() * 3)] : 'H'; }
       c.mech = null; c.mechAt = null; c.mA = c.mV = c.mBrk = c.mSteer = c.mGrip = 1; c.mPull = 0; // s22b
@@ -4005,6 +4037,7 @@ const Game = {
     if (invalid) c.qDelT = this.time; else if (c.qBest == null || ms < c.qBest) { c.qBest = ms; c.qBestT = this.time; }
     if (c.isAI) c.qWasBad = invalid || (c.qImp || 0) > 40 || c.qMistBig || ms > (c.target || 1e9) * 1012; c.qMistBig = false;
     if (c === this.player) { const pos = this.qOrder().indexOf(c) + 1, cut = q.cut;
+      if (!invalid && c.qBest === ms && this.diff === 'pro' && !q.fp && !proQBench(this)) { state.proQB = { t: ms / 1000, key: proQBenchKey(this) }; LS.set('proQB', state.proQB); proQBenchApply(this, this.T); } /* s34j: his first valid lap of the weekend sets the field's benchmark, live, and every later session this weekend reads it */
       if (invalid) this.banner(`<s>${fmt(ms)}</s><small>LAP DELETED · TRACK LIMITS</small>`, 2400);
       else this.banner(`${c.qBest === ms ? '<span style="color:#d77bff">' + fmt(ms) + '</span>' : fmt(ms)}<small>P${pos}${q.round < 3 ? (pos > cut ? ' · IN THE DROP ZONE' : ' · SAFE FOR NOW') : ''}</small>`, 2600);
       if (window.Radio) window.Radio.event('qLap', { pos, cut, invalid, round: q.round }); }
