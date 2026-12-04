@@ -1314,7 +1314,7 @@ const DRV_ADJ = { VER: 0.7, NOR: 0.5, PIA: 0.4, LEC: 0.5, HAM: 0.3, RUS: 0.5, AN
 // difficulty = how much slower than a near-perfect clean lap the AI is (race pace AND quali), plus how it races
 const DIFF = { easy: 1.12, medium: 1.05, hard: 1.0, pro: 1.0 }; /* s30w: PRO, a level above Hard (Hard unchanged) */
 const AGGR = { easy: 0.4, medium: 0.8, hard: 1.35, pro: 1.45 }; /* s28h: was 0.45 / 1.25 */
-const MISTAKE = { easy: 0.11, medium: 0.06, hard: 0.03, pro: 0.035 }; /* s30w: on Pro x DRV_MIST (each driver his own) */ /* s28h: was 0.09 / 0.04 */ // chance per lap of a small AI mistake (0.5–2 s)
+const MISTAKE = { easy: 0.11, medium: 0.06, hard: 0.03, pro: 0.02 }; /* s34p (the player, Dec 4: mistakes and track limits "not every car every lap"): Pro 0.035 -> 0.02 (x DRV_MIST, each driver his own) */ /* s28h: was 0.09 / 0.04 */ // chance per lap of a small AI mistake (0.5–2 s)
 const raceDist = (c, N) => c.lap * N + c.prog;
 const dnfWhy = w => w === 'collision' || w === 'barrier' ? 'crash' : w;
 const FAIL_CAUSES = ['engine', 'gearbox', 'hydraulics', 'puncture', 'power unit', 'brakes', 'engine', 'gearbox']; // overtaking eagerness / how close they follow
@@ -1681,8 +1681,8 @@ const PRO_Q_UNRESOLVED = new Set(['it-1924', 'fr-1958']); // s33r full-calendar 
 const PRO_Q_HGRIP = 0.94; /* s33p (the player, Nov 30: best lap of the weekend = P7, 1.7 s off pole; pole must "still be reachable" in the fastest car): the searched controller is a 240 Hz machine lap no touch driver repeats. Pro AI qualify at 94 percent of their grip with a per-track re-braked controller measured offline - the measured track/car limit stays the anchor, the AI runs at about 98.2 percent of it, so a great human lap fights for pole by tenths and pole is never given. One global grip level for the whole field; per-track margins are measured, and his time is only the report that triggered this, never the target */
 const PRO_Q_HCTRL = {"au-1953":{"g":1.552,"br":42,"look":0.5},"cn-2004":{"g":1.261,"br":42,"look":0.5},"jp-1962":{"g":1.2,"br":46,"look":0.5},"bh-2002":{"g":1.455,"br":42,"look":0.6},"sa-2021":{"g":1.3,"br":38,"look":0.5},"us-2022":{"g":1.261,"br":42,"look":0.6},"ca-1978":{"g":1.2,"br":46,"look":0.4},"mc-1929":{"g":1.261,"br":42,"look":0.5},"es-1991":{"g":1.1,"br":52,"look":0.5},"at-1969":{"g":1.3,"br":42,"look":0.5},"gb-1948":{"g":1.2,"br":52,"look":0.5},"be-1925":{"g":1.2,"br":42,"look":0.6},"hu-1986":{"g":1.2,"br":42,"look":0.5},"nl-1948":{"g":1.2,"br":42,"look":0.4},"it-1922":{"g":1.2,"br":46,"look":0.6},"es-2026":{"g":1.5,"br":38,"look":0.5},"az-2016":{"g":1.6,"br":38,"look":0.6},"sg-2008":{"g":1.3,"br":42,"look":0.5},"us-2012":{"g":1.5,"br":38,"look":0.5},"mx-1962":{"g":1.3,"br":38,"look":0.6},"br-1940":{"g":1.2,"br":42,"look":0.5},"us-2023":{"g":1.3,"br":42,"look":0.6},"qa-2004":{"g":1.2,"br":46,"look":0.5},"ae-2009":{"g":1.2,"br":42,"look":0.5},"it-1953":{"g":1.2,"br":52,"look":0.5},"my-1999":{"g":1.2,"br":46,"look":0.6},"tr-2005":{"g":1.164,"br":52,"look":0.5},"de-1932":{"g":1.3,"br":42,"look":0.6},"de-1927":{"g":1.2,"br":46,"look":0.5},"pt-2008":{"g":1.3,"br":38,"look":0.6},"fr-1969":{"g":1.2,"br":42,"look":0.5},"it-1914":{"g":1.2,"br":52,"look":0.6},"za-1961":{"g":1.3,"br":38,"look":0.5},"us-1956":{"g":1.2,"br":52,"look":0.5},"ar-1952":{"g":1.2,"br":46,"look":0.5},"br-1977":{"g":1.2,"br":60,"look":0.5},"fr-1960":{"g":1.2,"br":42,"look":0.5},"pt-1972":{"g":1.2,"br":46,"look":0.5},"ru-2014":{"g":1.6,"br":43,"look":0.6},"us-1909":{"g":1.2,"br":52,"look":0.5},"in-2011":{"g":1.261,"br":46,"look":0.6},"kr-2010":{"g":1.2,"br":42,"look":0.6},"jp-1965":{"g":1.261,"br":42,"look":0.5},"gb-1931":{"g":1.261,"br":42,"look":0.4},"es-1985":{"g":1.261,"br":42,"look":0.5},"ca-1961":{"g":1.261,"br":52,"look":0.5},"jp-1990":{"g":1.261,"br":38,"look":0.5},"se-1968":{"g":1.164,"br":52,"look":0.5},"fr-1972":{"g":1.2,"br":52,"look":0.5},"us-1975":{"g":1.3,"br":42,"look":0.5},"au-1985":{"g":1.358,"br":38,"look":0.5},"us-1982":{"g":1.2,"br":52,"look":0.6},"fr-1926":{"g":1.3,"br":20,"look":0.5},"be-1963":{"g":1.261,"br":42,"look":0.5},"es-1967":{"g":1.3,"br":42,"look":0.5},"us-1981":{"g":1.2,"br":46,"look":0.5},"us-1989":{"g":1.2,"br":46,"look":0.7},"es-1933":{"g":1.3,"br":42,"look":0.6},"be-1971":{"g":1.2,"br":42,"look":0.5},"ca-1964":{"g":1.261,"br":46,"look":0.5},"ma-1957":{"g":1.358,"br":28,"look":0.5},"pt-1950":{"g":1.235,"br":35,"look":0.5},"fr-1950":{"g":1.5,"br":22,"look":0.5},"us-1957":{"g":1.1,"br":60,"look":0.5},"at-1957":{"g":1.3,"br":46,"look":0.5},"us-1984":{"g":1.4,"br":42,"look":0.5},"es-1946":{"g":1.164,"br":34,"look":0.5},"es-2008":{"g":1.358,"br":38,"look":0.5},"fr-1965":{"g":1.2,"br":46,"look":0.5},"us-1950":{"g":1.3,"br":34,"look":0.5},"ch-1931":{"br":50,"g":1.3,"look":0.5},"de-1921":{"br":26,"g":1.2,"look":0.45},"gb-1926":{"br":46,"g":1.2,"look":0.5},"gb-1954":{"br":45,"g":1.2,"look":0.6},"il-2026":{"br":52,"g":1.2,"look":0.5},"pt-1954":{"br":42,"g":1.2,"look":0.5},"rw-2030":{"br":38,"g":1.4,"look":0.5},"sa-2028":{"br":44,"g":1.6,"look":0.7},"th-2028":{"br":38,"g":1.4,"look":0.3},"za-1959":{"br":42,"g":1.2,"look":0.5}}; /* s33p: per-track humanized controller (g / brake margin / look) from the offline 0.94-grip search; a track missing here uses the limit controller on the 0.94-grip car */
 function proQProfile(T, p, q) { return speedProfile(T.R, { vmax: p.vmax, acc: p.acc, grip: p.grip * q.g }, true, q.br); }
-function proQTrial(T, p, q) {
-  const c = makeCar({ id: 'sim' }, '', p, T, -2, 0); c.isAI = c.assist = true; c.qMode = 'push'; c.qCtrl = q; c.prof = proQProfile(T, p, q); c.lane = 0;
+function proQTrial(T, p, q, gk) { /* s34p: gk = verify the lap at a worn-tyre grip level (live quali runs on used sets) */
+  const c = makeCar({ id: 'sim' }, '', p, T, -2, 0); c.isAI = c.assist = true; c.qMode = 'push'; c.qCtrl = q; c.prof = proQProfile(T, p, q); c.lane = 0; if (gk) c.gripK = gk;
   const G = { session: 'quali', diff: 'pro', cars: [c] }, h = 1 / 240; let t = 0, start = null, lap = 0, bad = false, maxOff = 0;
   for (let n = 0; n < 240 * 240; n++) {
     if ((n & 3) === 0) c.inp = aiInput2(c, T, G, 1);
@@ -1710,10 +1710,11 @@ function proQHuman(T, p) { /* s33p: this car's human-realistic reference: its me
   const r = proQReference(T, p); let out = null;
   if (r) {
     const hc = PRO_Q_HCTRL[T.def.id], q0 = hc ? { g: hc.g, br: hc.br, look: hc.look != null ? hc.look : r.q.look, k: r.q.k } : r.q, ps = { vmax: p.vmax, acc: p.acc, grip: p.grip * PRO_Q_HGRIP };
-    let q = q0, x = proQTrial(T, ps, q);
+    const leg = q => { const x = proQTrial(T, ps, q); return x && proQTrial(T, ps, q, 0.97) ? x : null; }; /* s34p (the player, Dec 4: "the ai adopt to my time but get track limits or crash in qualifying"): the controller must hold the same lap on a worn set (live grip ~0.97-0.99), not only on the fresh sim tyre - the verified margin was what was missing */
+    let q = q0, x = leg(q);
     if (!x) { /* s33p: the table controller is measured on the top car; a slower car (less grip) sits a hair over its edge. Walk the profile aggression down until this car's lap is legal - same measured margin, every car */
-      for (let dg = 0.025; dg <= 0.3 && !x; dg += 0.025) { q = { ...q0, g: q0.g - dg }; x = proQTrial(T, ps, q); }
-      if (!x) for (const br of [q0.br + 6, q0.br + 12]) { if (x) break; for (const look of [q0.look, 0.4, 0.7]) { if (x) break; for (let dg = 0; dg <= 0.4 && !x; dg += 0.05) { q = { ...q0, br, look, g: q0.g - dg }; x = proQTrial(T, ps, q); } } }
+      for (let dg = 0.025; dg <= 0.3 && !x; dg += 0.025) { q = { ...q0, g: q0.g - dg }; x = leg(q); }
+      if (!x) for (const br of [q0.br + 6, q0.br + 12]) { if (x) break; for (const look of [q0.look, 0.4, 0.7]) { if (x) break; for (let dg = 0; dg <= 0.4 && !x; dg += 0.05) { q = { ...q0, br, look, g: q0.g - dg }; x = leg(q); } } }
     }
     if (x) out = { t: x.t, q, p: ps };
   }
@@ -1740,7 +1741,7 @@ const proQBCache = new Map();
 function proQBoostFor(T, h, tgt) { /* s34j: the grip allowance that makes this car's own driven lap land on the benchmark target. Bisected with the lap simulator, so every target stays a real, legal, driven lap. Cached per track/car/target */
   if (!h || tgt >= h.t) return { gk: 1, q: h && h.q, ps: h && h.p, t: h && h.t };
   const key = [T.def.id, T.N, h.p.vmax, h.p.acc, h.p.grip, Math.round(tgt * 50) / 50].join('|'); if (proQBCache.has(key)) return proQBCache.get(key);
-  const at = gk => { const ps = { vmax: h.p.vmax, acc: h.p.acc, grip: h.p.grip * gk }; const x = proQTrial(T, ps, h.q); return x ? { gk, q: h.q, ps, t: x.t } : null; };
+  const at = gk => { const ps = { vmax: h.p.vmax, acc: h.p.acc, grip: h.p.grip * gk }; const x = proQTrial(T, ps, h.q); return x && proQTrial(T, ps, h.q, 0.97) ? { gk, q: h.q, ps, t: x.t } : null; }; /* s34p: the boosted lap must also hold on a worn set (live grip ~0.97-0.99), like proQHuman */
   let cap = at(PRO_Q_BOOST_MAX), g2 = PRO_Q_BOOST_MAX - 0.1; while (!cap && g2 > 1.02) { cap = at(g2); g2 -= 0.1; } /* a controller illegal at the cap still gets the most it can hold */
   if (!cap) cap = { gk: 1, q: h.q, ps: h.p, t: h.t };
   let out = cap;
@@ -1749,11 +1750,13 @@ function proQBoostFor(T, h, tgt) { /* s34j: the grip allowance that makes this c
 }
 function proQBenchKey(G) { const ch = G && G.champ; return ch ? 'c' + (ch.cid || '') + ':' + (ch.i != null ? ch.i : ch.round) : 'w' + (state.proWkN || 0); }
 function proQBench(G) { if (window.__proQB != null) return state.diff === 'pro' ? window.__proQB : null; const b = state.proQB; return b && G && b.key === proQBenchKey(G) && state.diff === 'pro' ? b.t : null; } /* s34j: his weekend benchmark, keyed to the career round or the quick-weekend roll so a new weekend always resets it */
+function proQJit(code, key) { let h = 0; const s0 = (code || '') + '|' + (key || ''); for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) | 0; return ((h >>> 0) % 1000) / 1000 * 2 - 1; } /* s34p: a small stable per-car wobble (+-0.2 % of his benchmark) so the field splits around his lap, some faster some slower, and teammates are not tied */
 function proQBenchApply(G, T) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
   const B = proQBench(G); if (!B || !G.cars) return;
-  const anchor = B * 0.998;
+  const anchor = B * 0.998, jk = proQBenchKey(G);
   G.cars.forEach(c => { if (!c.isAI || c.qPot == null || !c.qH) return;
-    const tgt = Math.min(anchor + c.qGap, c.qPot * 1.005); /* the floor: a junk first lap never slows the field below its own potential */
+    const gap = Math.min(c.qGap * 0.4, B * 0.045); /* s34p (the player, Dec 4: "some faster some slower, even the slower cars shouldn't be 10 seconds slower than me"): the tier gaps compress toward his benchmark (x0.4, capped at 4.5 % of his lap) instead of following him at full distance */
+    const tgt = Math.min(anchor + gap + B * 0.002 * proQJit(c.code, jk), c.qPot * 1.005); /* the floor: a junk first lap never slows the field below its own potential (a car already faster than him keeps its own pace - it does not adopt) */
     const b = proQBoostFor(T, c.qH, tgt);
     c.target = b.t < tgt ? b.t : tgt; c.qCtrl = b.q; c.qBoost = b.gk; c.prof = proQProfile(T, b.ps, b.q);
   });
@@ -1782,7 +1785,7 @@ function calibrateField(G, T) {
       if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true, (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006 ? techFl : 0) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
       const h = proQHuman(T, p); if (h) target = h.t * PRO_R_TRIM;
       const B = proQBench(G); if (B && h && hBase) { /* s34j */
-        const tgt = Math.min(B * 0.998 + (h.t - hBase.t), h.t * 1.005), b = proQBoostFor(T, h, tgt);
+        const tgt = Math.min(B * 0.998 + Math.min((h.t - hBase.t) * 0.4, B * 0.045) + B * 0.002 * proQJit(c.code, proQBenchKey(G)), h.t * 1.005), b = proQBoostFor(T, h, tgt); /* s34p: the race adopts the same compressed spread as qualifying */
         target = (b.t < tgt ? b.t : tgt) * PRO_R_TRIM; c.qBoost = b.gk; /* the same grip allowance lets it actually run the benchmarked race pace */
       }
     }
@@ -2148,8 +2151,8 @@ function aiInput2(c, T, G, skill) {
   if (c.isAI && G.session === 'race' && !c.finished) { // human-like variation: lap-to-lap pace, the odd mistake, a rare spin
     if (c.nLap !== c.lap) { c.nLap = c.lap; const ww = G.wx ? G.wx.w : 0, bad = ww > 0.25 && c.tyre && wxCat(c.tyre.c) === 'D' ? 2.5 : 1; c.lapK = 1 + (Math.random() - 0.5) * (0.008 + 0.01 * ww); const mk = (MISTAKE[G.diff] || 0.05) * (G.diff === 'pro' ? proMist(c.code) : 1) * (1 + 2.2 * ww) * bad; // s11: more mistakes in the wet, a lot more on slicks
       if (c.lap >= 1 && Math.random() < mk) c.mistAt = (c.idx + 20 + Math.floor(Math.random() * (N - 40))) % N;
-      if (c.lap >= 2 && Math.random() < 0.006 * (1 + 5 * ww) * bad * (G.lenK || 1)) /* s25d: per-lap chance scaled for long races */ c.spinAt = (c.idx + 20 + Math.floor(Math.random() * (N - 40))) % N;
-      if (c.lap >= 2 && G.phase === 'go' && state.tlRule !== false && Math.random() < TLW.p * (c.tlTend || 1) * (1 + TLW.wear * (c.tyre ? c.tyre.wear || 0 : 0)) * (1 + TLW.wet * ww) * (bad > 1 ? TLW.slick : 1)) c.wideAt = (c.idx + 20 + Math.floor(Math.random() * (N - 40))) % N; } /* s24b: a run wide past the track limit this lap (TLW) */
+      if (c.lap >= 2 && Math.random() < 0.006 * (1 + 5 * ww) * bad * (G.lenK || 1) * (G.diff === 'pro' ? 0.5 : 1)) /* s25d: per-lap chance scaled for long races; s34p: halved on Pro */ c.spinAt = (c.idx + 20 + Math.floor(Math.random() * (N - 40))) % N;
+      if (c.lap >= 2 && G.phase === 'go' && state.tlRule !== false && Math.random() < TLW.p * (c.tlTend || 1) * (1 + TLW.wear * (c.tyre ? c.tyre.wear || 0 : 0)) * (1 + TLW.wet * ww) * (bad > 1 ? TLW.slick : 1) * (G.diff === 'pro' ? 0.5 : 1)) c.wideAt = (c.idx + 20 + Math.floor(Math.random() * (N - 40))) % N; } /* s24b: a run wide past the track limit this lap (TLW); s34p: halved on Pro */
     tgt /= c.lapK || 1;
     const now = G.time || 0;
     if (G.vsc || (G.sc && G.sc.on)) { c.mistAt = null; c.spinAt = null; } // s10: no mistakes / spins behind the SC or under the VSC (nobody gains a place from it)
@@ -2202,6 +2205,7 @@ function aiInput2(c, T, G, skill) {
   if (c.p && tgt >= c.p.vmax * 0.97 && (c.aeV || c.puP)) tgt *= (c.aeV || 1) * ((c.puP || 1) > 1 ? Math.min(1.06, 1 + ((c.puP || 1) - 1) * 0.35) : 1); /* s29m: Straight Mode / Boost / Overtake: the AI uses the extra top speed */
   tgt = Math.min(tgt * skill, cap);
   if (c.tglU > (G.time || 0) && c.tglO && !c.tglO.dnf) { const o = c.tglO; tgt = Math.max(tgt, Math.min(v + 0.3, (o.speed || 0) + 10)); } /* s31d7: misjudged the braking: still on it, into the car ahead (tglTick) */
+  if (qc) tgt *= 0.95; /* s34p: a real margin on a Pro push lap - the verified sim lap runs at the exact edge, live laps need room (worn sets, traffic wobble, coarse steps) or the lap is deleted */
   let gas = 0, brake = 0;
   if (qc) { if (v < tgt - 0.3) gas = 1; else if (v > tgt + 0.5) brake = clamp((v - tgt) / 4, 0.1, 1); else gas = 0.6; }
   else if (v < tgt - 1) gas = 1; else if (v > tgt + 2.5) brake = clamp((v - tgt) / 10, 0.3, 1); else gas = 0.35;
@@ -4031,7 +4035,7 @@ const Game = {
     if (r < 0.008 * k) c.qMistSpin = true; else if (r < 0.04 * k) c.qMistDur = 1.3 + Math.random() * 1.9; else if (r < 0.17 * k) c.qMistDur = 0.25 + Math.random() * 0.6; else return;
     c.qMistAt = (c.idx + 15 + Math.floor(Math.random() * (N - 40))) % N; },
   qVisRoll(c) { /* s31d7: on top of the old pace noise: a slip you can see, 3 % (top teams) to 8 % (the back) a flying lap, more in the wet */ c.qVis = null; c.qVisWide = 0; c.qVisDel = false; if (!c.isAI || c.net) return;
-    const w = this.wx ? Math.min(1, this.wx.w || 0) : 0, tid = c.team && c.team.id, tg = clamp((CAR_GAP[tid] != null ? CAR_GAP[tid] : 0.03) / 0.058, 0, 1), p = (DMV.qvP0 + (DMV.qvP1 - DMV.qvP0) * tg) * (1 + DMV.qvWet * w) * (window.__qvK || 1);
+    const w = this.wx ? Math.min(1, this.wx.w || 0) : 0, tid = c.team && c.team.id, tg = clamp((CAR_GAP[tid] != null ? CAR_GAP[tid] : 0.03) / 0.058, 0, 1), p = (DMV.qvP0 + (DMV.qvP1 - DMV.qvP0) * tg) * (1 + DMV.qvWet * w) * (window.__qvK || 1) * (this.diff === 'pro' ? 0.5 : 1); /* s34p: Pro slips/deletions halved */
     const Q = this.q; if (Q) Q.qvLaps = (Q.qvLaps || 0) + 1; if (!(Math.random() < p)) return; const Z = this.brakeZones(); if (!Z.length) return; const r = Math.random();
     c.qVis = { k: window.__qvKind || (r < DMV.qvLock ? 'lock' : r < DMV.qvWide ? 'wide' : 'spin'), at: Z[Math.floor(Math.random() * Z.length)], done: false }; },
   brakeZones() { const T = this.T; if (T._bz7) return T._bz7; const pr = (this.cars.find(c => c.isAI && c.prof) || {}).prof, N = T.N, st = T.step || 2, out = []; if (!pr) return out;
@@ -4985,7 +4989,7 @@ const Game = {
     lg.push({ c: c.code, why, v: +v.toFixed(1), rW: +rW.toFixed(3), pW, zone, fw: +D.fw.toFixed(2), sd: +D.sd.toFixed(2), off: D.off, big: v >= DMV.woV }); if (lg.length > 60) lg.shift(); vdLog(c, 'crash', { v: +v.toFixed(1), zone, off: D.off }); },
   tglInit() { /* s31d7 (the player: "AI cars can also run into each other"): the odd misjudged braking into the car ahead (a divebomb, a squeeze): about tglN per 15 laps, never on lap 1 (pileInit has that one) */
     this.tgl = null; if (this.session !== 'race' || this.mpGuest || this.mp || this.cars.length < 8) return; const L = this.raceLaps(); if (L < 4) return;
-    const wet = !!(this.wx && (this.wx.w >= 0.15 || (this.wx.r || 0) > 0.3)), lam = DMV.tglN * L / 15 * (wet ? 1.4 : 1), cap = Math.max(DMV.tglMax, Math.round(DMV.tglMax * L / 15));
+    const wet = !!(this.wx && (this.wx.w >= 0.15 || (this.wx.r || 0) > 0.3)), lam = DMV.tglN * L / 15 * (wet ? 1.4 : 1) * (this.diff === 'pro' ? 0.6 : 1) /* s34p: fewer AI tangles on Pro */, cap = Math.max(DMV.tglMax, Math.round(DMV.tglMax * L / 15));
     let n = 0, p = Math.exp(-lam), F = p; const u = Math.random(); while (u > F && n < 8) { n++; p *= lam / n; F += p; } n = window.__tglN != null ? window.__tglN : Math.min(cap, n);
     const due = []; for (let k = 0; k < n; k++) due.push(2 + Math.floor(Math.random() * Math.max(1, L - 2))); due.sort((a, b) => a - b); this.tgl = { due, n, cur: null, tries: 0, log: [] }; },
   tglTick() { const X = this.tgl; if (!X || this.phase !== 'go' || this.red || this.vsc || (this.sc && this.sc.on) || this.pileOn) { if (X && X.cur) { X.cur.a.tglU = 0; X.cur.a.tglO = null; X.cur = null; } return; }
