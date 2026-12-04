@@ -4572,7 +4572,7 @@ const Game = {
     const b = $('#specReplay'); if (b) b.style.display = this.mp ? 'none' : ''; if (this._hlP) { this._hlP = false; const pm = $('#pauseMenu'); if (pm && pm.classList.contains('res')) pm.classList.add('on'); } /* s33h */ },
   // lap-1 pile-ups (the player: rare, a bit more likely in the rain): AI cars only, unless he drives into it himself
   pileInit() { this.pile = null; this.pileOn = false; if (this.session !== 'race' || this.mpGuest || this.cars.length < 10) return; /* AI only: happens with Crashes OFF too (that setting is about his own car) */
-    const wet = !!(this.wx && (this.wx.w >= 0.15 || (this.wx.r || 0) > 0.3)); if (!(window.__forcePile || Math.random() < (wet ? DNF.pileWet : DNF.pileDry))) return;
+    const wet = !!(this.wx && (this.wx.w >= 0.15 || (this.wx.r || 0) > 0.3)); if (!(window.__forcePile || Math.random() < (wet ? DNF.pileWet : DNF.pileDry) * (this.diff === 'pro' ? 0.3 : 1) /* s34o: Pro, lap-1 pile-ups about 3x rarer (dry 1 in 90, wet 1 in 60) */)) return;
     const a0 = this.cars.find(c => c.isAI && c.prof), T = this.T, N = T.N; if (!a0) return; const pr = a0.prof; let mx = 0, z = -1; for (let i = 0; i < N * 0.45; i++) { mx = Math.max(mx, pr[i]); if (i > 10 && pr[i] < mx * 0.72) { z = i; break; } }
     if (z < 0) return; this.pile = { z: Math.max(4, z - Math.round(14 / (T.step || 2))), wet, done: false, t: null }; },
   pileTick() { const Pl = this.pile; if (!Pl || Pl.done || this.phase !== 'go') return; const T = this.T, N = T.N, P = this.player, now = this.time;
