@@ -4577,10 +4577,10 @@ const Game = {
     if (z < 0) return; this.pile = { z: Math.max(4, z - Math.round(14 / (T.step || 2))), wet, done: false, t: null }; },
   pileTick() { const Pl = this.pile; if (!Pl || Pl.done || this.phase !== 'go') return; const T = this.T, N = T.N, P = this.player, now = this.time;
     if (Pl.t == null) { const lead = this.standings().find(c => !c.dnf); if (!lead || lead.lap > 1) { Pl.done = true; return; }
-      const cand = this.cars.filter(c => c.isAI && !c.net && !c.dnf && !c.pitS && c.lap === 1 && c.lapStart != null && c.prog >= Pl.z - 1 && c.prog <= Pl.z + 5 && (c.gridPos || 0) >= 4);
+      const cand = this.cars.filter(c => c.isAI && !(this.diff === 'pro' && top8Tier(c)) && !c.net && !c.dnf && !c.pitS && c.lap === 1 && c.lapStart != null && c.prog >= Pl.z - 1 && c.prog <= Pl.z + 5 && (c.gridPos || 0) >= 4);
       const ins = cand.find(c => { const d = (P.lap === 1 ? P.prog : -1e9) - c.prog; return !(d > -10 && d < 14); }); if (!ins) { if (lead.prog > Pl.z + 260) Pl.done = true; return; } /* not when he's right there with it */
       const pd = c => c.lap * N + c.prog, d0 = pd(ins), step = T.step || 2;
-      const vic = this.cars.filter(c => c !== ins && c.isAI && !c.net && !c.dnf && !c.pitS && d0 - pd(c) > 0 && (d0 - pd(c)) * step < 62).sort((a, b) => pd(b) - pd(a)).slice(0, Pl.wet ? 5 : 4);
+      const vic = this.cars.filter(c => c !== ins && c.isAI && !(this.diff === 'pro' && top8Tier(c)) /* s34m: Pro, the top-4 teams are never in the lap-1 pile-up */ && !c.net && !c.dnf && !c.pitS && d0 - pd(c) > 0 && (d0 - pd(c)) * step < 62).sort((a, b) => pd(b) - pd(a)).slice(0, Pl.wet ? 5 : 4);
       if (vic.length < 2) { if (lead.prog > Pl.z + 260) Pl.done = true; return; }
       Pl.t = now; Pl.ins = ins; Pl.vic = vic; this.pileOn = true; const tn = turnAt(T, ins.idx) || 'turn 1';
       ins.spinT = 2.6; ins.spinW = (Math.random() < 0.5 ? -1 : 1) * 6; ins.vx *= 0.7; ins.vy *= 0.7; this.burst(ins, 0.7);
