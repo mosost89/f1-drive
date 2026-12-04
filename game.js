@@ -1543,7 +1543,7 @@ function proWeekend() { const tf = {}, rf = {}, tw = {}; TEAMS.forEach(t => { co
 const DRV_MIST = { VER: 0.55, ALO: 0.6, HAM: 0.75, RUS: 0.8, PIA: 0.8, NOR: 0.9, LEC: 0.95, SAI: 0.8, HUL: 0.8, BOT: 0.8, PER: 0.9, GAS: 0.9, ALB: 0.9, OCO: 1.0, STR: 1.25, ANT: 1.3, HAD: 1.3, LAW: 1.2, BEA: 1.2, BOR: 1.3, COL: 1.5, LIN: 1.5 };
 /* s30w PRO: the AI's speed on each dry compound follows the same steps a human driver gets from his car (measured: soft-medium-hard ~0.5 s apart, not ~1 s),
    normalised to the session's own tyre (qualifying = fresh softs, race = fresh mediums are exactly as fast as before); the wear part is unchanged (sqrt of the grip it lost) */
-function proTyreTgt(c, G) { const gC = TYRE[c.tyre.c].g, gR = G.session === 'quali' ? TYRE.S.g : TYRE.M.g; return Math.pow(c.gripK / gC, 0.5) * Math.pow(gC / gR, 0.25) * Math.pow(gR, 0.5); }
+function proTyreTgt(c, G) { const gC = TYRE[c.tyre.c].g, gR = G.session === 'quali' ? TYRE.S.g : TYRE.M.g; return Math.pow(c.gripK / gC, 0.5) * Math.pow(c.gripK / gC / 0.928, 1.75) /* s34n: Pro AI pace follows tyre wear for real: a worn set ~2 s/lap slower than a fresh one, a set at 40 % wear drives as before (field average unchanged) */ * Math.pow(gC / gR, 0.25) * Math.pow(gR, 0.5); }
 function proMist(code) { return DRV_MIST[code] != null ? DRV_MIST[code] : 1; }
 /* s30w PRO: each driver's tyre management (wear x): the smooth ones make a set last longer, the aggressive ones wear it sooner; x the team's weekend roll */
 const DRV_TYRE = { HAM: 0.92, PER: 0.9, ALO: 0.92, PIA: 0.94, VER: 0.95, RUS: 0.96, NOR: 0.98, LEC: 1.03, SAI: 0.96, OCO: 0.97, HUL: 0.97, ANT: 1.04, HAD: 1.04, BEA: 1.03, COL: 1.05, LIN: 1.06, BOR: 1.03, LAW: 1.02, GAS: 0.99, ALB: 0.98, STR: 1.02, BOT: 0.97 };
@@ -4577,10 +4577,10 @@ const Game = {
     if (z < 0) return; this.pile = { z: Math.max(4, z - Math.round(14 / (T.step || 2))), wet, done: false, t: null }; },
   pileTick() { const Pl = this.pile; if (!Pl || Pl.done || this.phase !== 'go') return; const T = this.T, N = T.N, P = this.player, now = this.time;
     if (Pl.t == null) { const lead = this.standings().find(c => !c.dnf); if (!lead || lead.lap > 1) { Pl.done = true; return; }
-      const cand = this.cars.filter(c => c.isAI && !(this.diff === 'pro' && top8Tier(c)) && !c.net && !c.dnf && !c.pitS && c.lap === 1 && c.lapStart != null && c.prog >= Pl.z - 1 && c.prog <= Pl.z + 5 && (c.gridPos || 0) >= 4);
+      const cand = this.cars.filter(c => c.isAI && !c.net && !c.dnf && !c.pitS && c.lap === 1 && c.lapStart != null && c.prog >= Pl.z - 1 && c.prog <= Pl.z + 5 && (c.gridPos || 0) >= 4);
       const ins = cand.find(c => { const d = (P.lap === 1 ? P.prog : -1e9) - c.prog; return !(d > -10 && d < 14); }); if (!ins) { if (lead.prog > Pl.z + 260) Pl.done = true; return; } /* not when he's right there with it */
       const pd = c => c.lap * N + c.prog, d0 = pd(ins), step = T.step || 2;
-      const vic = this.cars.filter(c => c !== ins && c.isAI && !(this.diff === 'pro' && top8Tier(c)) /* s34m: Pro, the top-4 teams are never in the lap-1 pile-up */ && !c.net && !c.dnf && !c.pitS && d0 - pd(c) > 0 && (d0 - pd(c)) * step < 62).sort((a, b) => pd(b) - pd(a)).slice(0, Pl.wet ? 5 : 4);
+      const vic = this.cars.filter(c => c !== ins && c.isAI && !c.net && !c.dnf && !c.pitS && d0 - pd(c) > 0 && (d0 - pd(c)) * step < 62).sort((a, b) => pd(b) - pd(a)).slice(0, Pl.wet ? 5 : 4);
       if (vic.length < 2) { if (lead.prog > Pl.z + 260) Pl.done = true; return; }
       Pl.t = now; Pl.ins = ins; Pl.vic = vic; this.pileOn = true; const tn = turnAt(T, ins.idx) || 'turn 1';
       ins.spinT = 2.6; ins.spinW = (Math.random() < 0.5 ? -1 : 1) * 6; ins.vx *= 0.7; ins.vy *= 0.7; this.burst(ins, 0.7);
