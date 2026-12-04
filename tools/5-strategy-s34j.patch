@@ -1,0 +1,37 @@
+diff --git a/game.js b/game.js
+index c492ff4..99507e8 100644
+--- a/game.js
++++ b/game.js
+@@ -3329,6 +3329,7 @@ const Game = {
+     c.plan.done = true; },
+   stGap(a, b) { /* seconds from car b back to car a (a behind b: > 0), on race distance */ const N = this.T.N, L = this.T.len || N * (this.T.step || 2), d = ((b.lap || 0) * N + (b.prog || 0)) - ((a.lap || 0) * N + (a.prog || 0)); return d / N * (this.refLap || 90); },
+   stEv(type, c, info) { const S = this.stS || (this.stS = { cover: 0, sc: 0, split: 0, traffic: 0, extend: 0, offset: 0, planB: 0, log: [] }); S[type] = (S[type] || 0) + 1; if (S.log.length < 400) S.log.push(Object.assign({ type, code: c.code, lap: c.lap, t: +(this.time || 0).toFixed(1) }, info || {})); },
++  stReprice(c, L) { /* s34j: a stop pulled forward by cover / offset / plan B is re-priced: the compound that makes the rest of the race fastest from THIS lap, not the one planned for a later stop */ try { const o = { comp: c.tyre.c, L, lap: Math.max(0, c.lap - 1), w0: c.tyre.wear || 0, wf: proTyreK(c), two: this.needTwo(), used: c.used || [] }, all = this.stPlans(o).filter(p => p.stops.length && p.stops[0].lap >= c.lap); if (!all.length) return; const best = all.filter(p => p.stops[0].lap === c.pitLap)[0] || all.slice().sort((a, b) => Math.abs(a.stops[0].lap - c.pitLap) - Math.abs(b.stops[0].lap - c.pitLap))[0]; c.nextTyre = best.stops[0].tyre; if (c.plan) c.plan.rp = (c.plan.rp || 0) + 1; } catch (e) {} },
+   proStratTick() { if (!this.proStratOn() || this.phase !== 'go') return; const L = this.raceLaps(), m = this.stMod(), now = this.time || 0, sc = (this.sc && this.sc.on) || this.vsc;
+     const act = this.cars.filter(c => !c.dnf && !c.finished && !c.cleared && !c.garage);
+     /* SC / VSC: a cheap stop for anyone it really helps (a stop still owed within the window, or tyres past ~40 %), with 3+ laps to go */
+@@ -3343,21 +3344,21 @@ const Game = {
+       /* a car that just went into the pit lane: the car just ahead covers the undercut next time by */
+       if (c.pitS && !c._stPinS) { c._stPinS = true; if (!sc && c.lap >= 1 && c.lap <= L - 3) for (const y of act) { if (y === c || !y.isAI || y.pitS || y.team === c.team || y.retireIn) continue; const g = this.stGap(c, y); if (g <= 0 || g > 2.6) continue;
+           const owes = y.pitLap && !y.pitDone, near = owes && y.pitLap - y.lap <= 6, old = (y.tyre.wear || 0) > 0.3; if (!(near && old) || y.lap > L - 3) continue;
+-          if (Math.random() < 0.7) { y.pitLap = y.lap; y.pitDone = false; this.stEv('cover', y, { vs: c.code, gap: +g.toFixed(1), wear: +(y.tyre.wear || 0).toFixed(2) }); }
++          if (Math.random() < 0.7) { y.pitLap = y.lap; y.pitDone = false; this.stReprice(y, L); this.stEv('cover', y, { vs: c.code, gap: +g.toFixed(1), wear: +(y.tyre.wear || 0).toFixed(2) }); }
+           else if ((y.tyre.wear || 0) < 0.55 && y.pitLap > y.lap) { y.pitLap = Math.min(L - 2, y.pitLap + 2); this.stEv('extend', y, { vs: c.code, gap: +g.toFixed(1), wear: +(y.tyre.wear || 0).toFixed(2) }); } } }
+       if (!c.pitS) c._stPinS = false;
+       if (c._stLap === c.lap) continue; c._stLap = c.lap; if (c.lap < 1 || sc) continue;
+       if (!c.pitLap || c.pitDone || c.pitS || c.retireIn || c.lap > L - 3) continue;
+       /* stuck behind a slower car: go early to jump it */
+       const ahead = act.find(o => o !== c && !o.pitS && this.stGap(c, o) > 0 && this.stGap(c, o) < 1.2);
+-      if (ahead) { c._stStk = (c._stStk || 0) + 1; if (c._stStk >= 2 && proEff(c) < proEff(ahead) - 0.08 && c.pitLap - c.lap <= 5 && c.pitLap > c.lap && (c.tyre.wear || 0) > 0.3) { c.pitLap = c.lap; this.stEv('offset', c, { vs: ahead.code }); continue; } } else c._stStk = 0;
++      if (ahead) { c._stStk = (c._stStk || 0) + 1; if (c._stStk >= 2 && proEff(c) < proEff(ahead) - 0.08 && c.pitLap - c.lap <= 5 && c.pitLap > c.lap && (c.tyre.wear || 0) > 0.3) { c.pitLap = c.lap; this.stReprice(c, L); this.stEv('offset', c, { vs: ahead.code }); continue; } } else c._stStk = 0;
+       /* the stop is this lap: would it drop me into traffic? one lap later if so (once) */
+       if (c.pitLap === c.lap && !c._stTr && c.lap < L - 3) { const back = act.filter(o => o !== c && !o.pitS && this.stGap(o, c) > 0).map(o => this.stGap(o, c) - m.loss);
+         if (back.some(x => Math.abs(x) < 0.8) && (c.tyre.wear || 0) < 0.78) { c._stTr = 1; c.pitLap = c.lap + 1; this.stEv('traffic', c, {}); } }
+       /* teammate boxing this lap (no SC): one lap later */
+       const mate = act.find(o => o !== c && o.team === c.team && o.isAI && o.pitLap === c.lap && !o.pitDone && o.pitS); if (mate && c.pitLap === c.lap && c.lap < L - 3 && (c.tyre.wear || 0) < 0.8) { c.pitLap = c.lap + 1; }
+       /* plan B: the tyre is going off faster than the plan (it will hit the cliff before the stop) */
+-      if (c.pitLap > c.lap) { const r = m.w[c.tyre.c] * proTyreK(c), wAt = (c.tyre.wear || 0) + r * (c.pitLap - c.lap); if (wAt > 0.93) { const nl = Math.max(c.lap, c.lap + Math.floor((0.9 - (c.tyre.wear || 0)) / Math.max(1e-3, r))); if (nl < c.pitLap) { c.pitLap = nl; this.stEv('planB', c, { wear: +(c.tyre.wear || 0).toFixed(2) }); } } }
++      if (c.pitLap > c.lap) { const r = m.w[c.tyre.c] * proTyreK(c), wAt = (c.tyre.wear || 0) + r * (c.pitLap - c.lap); if (wAt > 0.93) { const nl = Math.max(c.lap, c.lap + Math.floor((0.9 - (c.tyre.wear || 0)) / Math.max(1e-3, r))); if (nl < c.pitLap) { c.pitLap = nl; this.stReprice(c, L); this.stEv('planB', c, { wear: +(c.tyre.wear || 0).toFixed(2) }); } } }
+     } },
+   aiPlan(c, L) { if (this.diff === 'pro' && this.session === 'race' && !this.sprint && !this.mp && !this.mpGuest && !(this.ts && window.TS.needSets(this)) && L >= 5 && c.tyre && !TYRE[c.tyre.c].wet && this.proPlan(c, L)) return; /* s30w PRO */ const wk = this.wearK || 1, life = tyreLife(c.tyre.c, wk) * Math.max(0.05, (0.85 - Math.min(0.8, c.tyre.wear || 0)) / 0.85) /* s28c: a used set has less life left */, must = this.mandatoryPit && !this.wetRace; c.tyreSafe = Math.random() < 0.35;
+     if (this.sprint || (L < 5 && !must)) { c.pitLap = 0; c.nextTyre = null; return; } /* s29k: a sprint or a race under 5 laps: no strategy stop at all */ /* s28h: short quick race: no strategy stop (damage, a puncture or the weather still bring a car in) */
