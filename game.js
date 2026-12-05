@@ -2178,7 +2178,7 @@ function aiInput2(c, T, G, skill) {
       if (near) { if (c.wideArm - now < 0.5) c.wideArm = 0; } else if (room - 2.4 > lim + 0.4) { c.wideSide = sd; c.wideX = Math.min(room - 2.4, lim + TLW.x0 + Math.random() * TLW.xr); c.wideUntil = now + TLW.dur + Math.random() * TLW.durR; c.wideHit = false; c.wideT = now + TLW.dur + TLW.durR + 1; c.wideN = (c.wideN || 0) + 1; c.wideArm = 0; } else c.wideArm = 0; }
     if (c.wideUntil > now) tgt *= 0.985;
     if (c.tlCare && km > 0.004) tgt *= c.tlCare; /* s24b: warned for track limits, this driver takes the corners a touch more carefully */
-    if (c.blue) tgt *= 0.95;
+    if (c.blue) tgt *= (G.diff === 'pro' && G.session === 'race' && !G.mp && !G.mpGuest && c.isAI && c.blueRef && c.blueRef !== G.player ? 0.72 : 0.95); /* s35a PRO: a lapped car lifts properly for an AI leader */
   }
   if (c.limp) tgt *= 0.55; // limping back to the pits
   else if (c.nurse) tgt *= 0.92; /* s29b: nursing a problem to the flag */
@@ -4170,7 +4170,7 @@ const Game = {
     if (!q.red) return false;
     if (!q.red.all) { const out = this.cars.filter(c => !c.garage && !c.spectator && !c.dnf); if (out.length && this.time - q.red.t0 < 180) return true; /* the clock waits until every car is back in its garage */
       out.forEach(c => this.toGarage(c, true)); /* (a car still out after 3 minutes, e.g. stuck: the marshals bring it in) */ q.red.all = true; this.banner('🟥 SESSION STOPPED<small>all cars in the garage · pit exit opens in ' + Math.ceil(q.red.t) + ' s</small>', 2000); }
-    q.red.t -= dt; if (q.red.t <= 0) { q.red = null; document.body.classList.remove('redflag'); this.banner('🟢 GREEN FLAG<small>pit exit open · ' + fmtClock(Math.max(0, q.left)) + ' left</small>', 2400); if (window.Radio && !this.player.qOut) try { window.Radio.say('Green flag, pit exit is open. ' + fmtClock(Math.max(0, q.left)) + ' left.', { force: true }); } catch (e) {} }
+    q.red.t -= dt; if (q.red.t <= 0) { q.red = null; if (this.diff === 'pro' && !q.fp && !this.mp && !this.mpGuest && !q.flag) { /* s35a PRO (the player, Dec 5: ~10 cars set no Q1 time, 3 of them top-team cars): a red flag late in a part left less clock than the queue of no-time cars needs (1.8 s release gaps plus an out lap and a push lap), so the tail never got a lap. The restart now carries at least that much. */ const nn = this.cars.filter(c => c.isAI && !c.qOut && !c.dnf && c.qBest == null).length, need = q.outT * 1.1 + nn * q.lapRef * 0.025 + 5; if (nn > 0 && q.left < need) { q.len += need - q.left; q.left = q.len - q.t; } } document.body.classList.remove('redflag'); this.banner('🟢 GREEN FLAG<small>pit exit open · ' + fmtClock(Math.max(0, q.left)) + ' left</small>', 2400); if (window.Radio && !this.player.qOut) try { window.Radio.say('Green flag, pit exit is open. ' + fmtClock(Math.max(0, q.left)) + ' left.', { force: true }); } catch (e) {} }
     return !!q.red; },
   qSpecTick(dt) { const S = this.spec, q = this.q; if (!q) return;
     if (!S.shown && this.time >= S.at) { S.shown = true; document.body.classList.add('spect'); this.qPanel(false); const sb = $('#specBar');
