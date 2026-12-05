@@ -164,6 +164,7 @@ function careerParams(team, T) { const base = carParams(teamById('mercedes')); c
   let gk = 0.93; try { const R = trackRef(T); gk = gapK(R.ref * humanK(T.def) * paceFix(T.def)); } catch (e) {} const f = Math.pow(1 + gap * gk, -1 / CAREER_LAPEXP);
   return { vmax: base.vmax * f, acc: base.acc * f, grip: base.grip * f }; }
 function carParams(team) {
+  if (team && team.id === 'aston' && state.diff === 'pro' && state.team !== 'aston') { const q = team.s.map(x => x - 3); return { vmax: 95.5 * statMul(q[0]) * SETUP.v, acc: 13.5 * statMul(q[1]), grip: 8.0 * statMul(q[2]) * SETUP.g }; } /* s35b PRO (the player, Dec 5: the 2026 Aston is one of the worst cars): the AI Aston car sits below the Cadillac */
   return { vmax: 95.5 * statMul(team.s[0]) * SETUP.v, acc: 13.5 * statMul(team.s[1]), grip: 8.0 * statMul(team.s[2]) * SETUP.g };
 }
 /* s30o: a CLASSIC car (classic.js) from its real stats: top speed (km/h) x this track's drag setup, power per kg (hp over the weight with the driver; the 2026 car
