@@ -2243,6 +2243,7 @@ function collide(G, T, h) {
       const vnD = l1P ? Math.min(vn, A === G.player ? A.vx * nx + A.vy * ny : -(B.vx * nx + B.vy * ny)) : vn;
       const j = vn * (pz ? 0.55 : state.crashes ? 1.15 : 0.7); A.vx -= nx * j * sa; A.vy -= ny * j * sa; B.vx += nx * j * sb; B.vy += ny * j * sb;
       let thr = (A.isAI && B.isAI) ? 24 : 16; // closing speed (units/s; ×4.1 = km/h): 16 ≈ 66 km/h, 24 ≈ 98 km/h
+      if (G.diff === 'pro' && A.isAI && B.isAI && A.lap <= 1 && B.lap <= 1 && (G.time || 0) - (G.raceStart || 0) < 90) thr += 7; /* s34v: Pro, the lap-1 pack: only a really hard hit spins both (the midfield wiped whole races at the start) */
       if (G.pitOn && (pitBound(G, T, A) || pitBound(G, T, B))) thr = Math.max(thr, 29.5); // braking for the pit entry: only a >120 km/h closing hit ends a race
       if (l1P) thr = Math.max(thr, 22);
       if (!pz && G.session === 'race' && vn > 10 && !G.mpGuest && Math.random() < (vnD > thr && state.crashes ? 1 : (G.time - (G.raceStart || 0) < 90 ? 0 : 0.25))) /* s28n: on the opening lap a light bump in the pack leaves no debris (that was the VSC seconds into lap 1); a real hit still does */ G.debrisAdd((A.x + B.x) / 2, (A.y + B.y) / 2, 'contact'); // s23d: a hard hit leaves carbon bits
@@ -3319,11 +3320,11 @@ const Game = {
     for (const a in best) { let x = Math.exp(-(best[a] - tb) / tau); if (a === 'H' && g >= 13) x *= 1.8; /* the back of the grid gambles on a long first stint */ if (a === 'S' && g <= 4) x *= 0.7; if (a === 'S' && g >= 8 && g <= 14) x *= 1.25; wt[a] = x; }
     let r = Math.random() * Object.values(wt).reduce((s, x) => s + x, 0); for (const a in wt) { r -= wt[a]; if (r <= 0) return a; } return 'M'; },
   proPlan(c, L) { const two = this.needTwo(), wf = proTyreK(c), sh = this.stShapes({ comp: c.tyre.c, L, w0: c.tyre.wear || 0, wf, two, used: c.used || [c.tyre.c] }); if (!sh.length) return false;
-    const tb = sh[0].t, ag = this.stAggr(c.team), tau = 2.5 + 2 * ag; const cand = sh.filter(p => p.t - tb < 9 + 6 * ag && p.stops.length); if (!cand.length) { c.pitLap = 0; c.nextTyre = null; c.plan = null; return true; }
+    const tb = sh[0].t, ag = this.stAggr(c.team), tau = 2.5 + 2 * ag; const cand = sh.filter(p => p.t - tb < 5 + 3 * ag && p.stops.length); if (!cand.length) { c.pitLap = 0; c.nextTyre = null; c.plan = null; return true; } /* s34v: only plans genuinely close to the best (a deliberate extra stop cost P3->P11 in a 14-lap race) */
     const mate = this.cars.find(o => o !== c && o.isAI && o.team === c.team && o.plan);
-    let w = cand.map(p => Math.exp(-(p.t - tb) / tau) * (p.stops.length === 2 ? 0.6 + 1.4 * ag : 1) * (mate && mate.plan.stops.length === p.stops.length ? 0.6 : 1)); /* s30w: an attacking strategist this weekend leans to 2 stops; teammates often split */
+    let w = cand.map(p => Math.exp(-(p.t - tb) / tau) * (p.stops.length === 2 ? 0.5 + 0.8 * ag : 1) * (mate && mate.plan.stops.length === p.stops.length ? 0.6 : 1)); /* s34v: attacking still leans 2-stop, less blindly */ /* s30w: an attacking strategist this weekend leans to 2 stops; teammates often split */
     let r = Math.random() * w.reduce((s, x) => s + x, 0), pick = cand[0]; for (let k = 0; k < cand.length; k++) { r -= w[k]; if (r <= 0) { pick = cand[k]; break; } }
-    if (mate && mate.plan && mate.plan.n === pick.stops.length && Math.random() < 0.35) { const alt = cand.find(p => p.stops.length !== pick.stops.length) || sh.find(p => p.stops.length && p.stops.length !== pick.stops.length && p.t - tb < 14); if (alt) pick = alt; } /* split the team's two cars now and then */
+    if (mate && mate.plan && mate.plan.n === pick.stops.length && Math.random() < 0.2) { const alt = cand.find(p => p.stops.length !== pick.stops.length) || sh.find(p => p.stops.length && p.stops.length !== pick.stops.length && p.t - tb < 8); if (alt) pick = alt; } /* split the team's two cars now and then (s34v: rarer, and only a genuinely close alternative) */
     const stops = pick.stops.map(s => ({ lap: s.lap, tyre: s.tyre })); const j = Math.random() < 0.5 ? 0 : Math.round((Math.random() - 0.5) * 2.4); if (stops[0]) stops[0].lap = clamp(stops[0].lap + j, 1, Math.max(1, L - 2)); /* not everyone on the same lap */
     if (mate && mate.plan && mate.plan.stops[0] && stops[0] && mate.plan.stops[0].lap === stops[0].lap) stops[0].lap = clamp(stops[0].lap + (Math.random() < 0.5 ? 1 : -1), 1, Math.max(1, L - 2)); /* no double stack */
     for (let k = 1; k < stops.length; k++) stops[k].lap = clamp(Math.max(stops[k].lap, stops[k - 1].lap + 2), 1, Math.max(1, L - 2));
@@ -4585,10 +4586,10 @@ const Game = {
     if (dt > 0 && R.px != null) { const mv = Math.hypot(c2.x - R.px, c2.y - R.py) / (dt * 0.8); if (mv < 200) R.spd = R.spd == null ? mv : R.spd + (mv - R.spd) * 0.25; }
     R.px = c2.x; R.py = c2.y; R.camT = (R.camT || 0) + dt * 0.8;
     if (this.cut && this.cut.cam === 'tv') { let di = R.camI == null ? -1e9 : ((R.camI - c2.idx) % N2 + N2) % N2; if (di > N2 / 2) di -= N2;
-      if (R.camI == null || di * st2 < 7 || R.camT > 3.2) { this.cut.pos = this.rpCam(R, ((c2.idx % N2) + N2) % N2, c2.x, c2.y); R.camT = 0; } }
+      if (R.camI == null || (di * st2 < -22 && R.camT > 2.4) || R.camT > 6.5) { this.cut.pos = this.rpCam(R, ((c2.idx % N2) + N2) % N2, c2.x, c2.y); R.camT = 0; } }
     while (R.ev.length && R.ev[0].t <= R.t) { const e = R.ev.shift(), c = this.cars[e.k]; if (c && window.View3D && window.View3D.crashBurst) try { window.View3D.crashBurst(c, e.sev, this); } catch (er) {} } },
   rpCam(R, ix, cx, cy) { /* s34q: plant the next TV camera ahead of the car, trackside on alternating sides, riding the ground there */
-    const T = this.T, N = T.N, st = T.step || 2, c = R ? R.c : this.player, spd = R && R.spd != null ? R.spd : 45, ah = Math.max(14, Math.min(42, spd * 0.8));
+    const T = this.T, N = T.N, st = T.step || 2, c = R ? R.c : this.player, spd = R && R.spd != null ? R.spd : 45, ah = Math.max(55, Math.min(140, spd * 1.7)); /* s34v: far enough ahead to see the car come in, and hold until it is well past (it cut every ~0.6 s at speed) */
     const j = ((ix + Math.round(ah / st)) % N + N) % N, sd = R && R.sd ? -R.sd : (((cx - T.X[ix]) * -T.TY[ix] + (cy - T.Y[ix]) * T.TX[ix]) >= 0 ? 1 : -1), off = HALF_W + 8;
     const px = T.X[j] - T.TY[j] * off * sd, py = T.Y[j] + T.TX[j] * off * sd;
     let h = 5.2;
@@ -4869,7 +4870,7 @@ const Game = {
     if (!byAI && vn > 12) { const k = Math.min(1, (vn - 12) / 20) * s * (c.isAI ? DMK.aiHit : 1); D.gD += 0.35 * k; D.hD += 0.4 * k; if (k > 0.05) { D.gImp = D.hImp = true; } }
     // the chance of real damage grows with speed and angle; a brush never guarantees it
     const E7 = vdHit(c, vn, zone, side, ang), wP = !!(other && (other === P || c === P)); /* s31d7: the body crumples with the impact; contact with him damages the AI car as often as his own (was x aiHit) */
-    let pr = (other ? clamp((vn - 7) / 18, 0, 0.6) : clamp((vn - 4) / 18, 0, 0.8)) * (0.45 + 0.55 * clamp(ang, 0, 1)) * s * (c.isAI && !wP ? DMK.aiHit : 1); if (vn < 9) pr = Math.min(pr, other ? 0.08 : 0.15); /* a brush rarely does anything */ if (E7 > 0.45 && zone > 0) pr = 1; if (c.isAI && wP) pr = Math.max(pr, clamp((vn - 6) / 14, 0, 0.8) * (0.5 + 0.5 * clamp(ang, 0, 1)) * s); if (vn < 9 && !force) pr = Math.min(pr, 0.12); if (force) pr = 1; c._dmOut = null; if (!(Math.random() < pr)) { if (window.__impLog) window.__impLog.push([c.code, +vn.toFixed(1), zone, 'none']); return; }
+    let pr = (other ? clamp((vn - 7) / 18, 0, 0.6) : clamp((vn - 4) / 18, 0, 0.8)) * (0.45 + 0.55 * clamp(ang, 0, 1)) * s * (c.isAI && !wP ? DMK.aiHit : 1); if (vn < 9) pr = Math.min(pr, other ? 0.08 : 0.15); /* a brush rarely does anything */ if (E7 > 0.45 && zone > 0) pr = 1; if (c.isAI && wP) pr = Math.max(pr, clamp((vn - 6) / 14, 0, 0.8) * (0.5 + 0.5 * clamp(ang, 0, 1)) * s); if (vn < 9 && !force) pr = Math.min(pr, 0.12); if (force) pr = 1; if (pr < 1 && !wP && other && c.isAI && other.isAI && this.diff === 'pro' && c.lap <= 1 && other.lap <= 1 && (this.time || 0) - (this.raceStart || 0) < 90) pr *= 0.35; /* s34v: Pro, lap-1 pack contact rarely breaks a wing (it was 4-11 damage stops a race, pure lottery) */ c._dmOut = null; if (!(Math.random() < pr)) { if (window.__impLog) window.__impLog.push([c.code, +vn.toFixed(1), zone, 'none']); return; }
     const r = Math.random(); let out;
     if (zone > 0) out = ang > 0.5 && !other ? (r < 0.6 ? 'wing' : r < 0.8 ? 'pun' : 'sus') : other ? (r < 0.7 ? 'wing' : 'sus') : (r < 0.4 ? 'sus' : r < 0.75 ? 'pun' : 'wing');
     else if (zone < 0) out = r < 0.6 ? 'pun' : 'sus'; else out = r < 0.5 ? 'sus' : 'pun';

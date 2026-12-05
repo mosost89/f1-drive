@@ -81,7 +81,7 @@ const R = window.Radio = {
     else if (type === 'sc') this.say(d.needStop ? 'Safety car, safety car! Box now for a cheap stop?' : 'Safety car, safety car. No overtaking, keep the tyres warm.', d.needStop ? { force: true, opts: ['BOX NOW', 'STAY OUT'], cb: k => { if (k === 0) G.boxReq(true); } } : { force: true });
     else if (type === 'scIn') this.say('Safety car in this lap. Be ready for the restart.', { force: true });
     else if (type === 'vsc') this.say('VSC, VSC. Slow down, stay under the delta.', { force: true });
-    else if (type === 'dnf') { const c = d.c; if (c && c.team === P.team && c !== P) this.say(`Bad news — ${c.code} is out of the race.`, { force: true }); else if (c) this.say(d.pits ? `${c.code} has retired in the pits.` : `${c.code} has stopped on track.`, {}); }
+    else if (type === 'dnf') { const c = d.c; if (c && c.team === P.team && c !== P) this.say(`Bad news — ${c.code} is out of the race.`, { force: true }); else if (c) { let near = false; try { const S = G.standings(), pi = S.indexOf(P), ci = S.indexOf(c); near = ci >= 0 && Math.abs(ci - pi) <= 3; } catch (e) {} if (near || !d.pits && c.lap === P.lap && Math.abs((c.idx || 0) - (P.idx || 0)) < G.T.N * 0.12) this.say(d.pits ? `${c.code} has retired in the pits.` : `${c.code} has stopped on track.`, {}); } /* s34v: only a car around him, or a stopped car just ahead on his track */ }
     else if (type === 'qFlag') this.say('Chequered flag. Finish the lap if you\'re on a push lap.', { force: true });
   },
 
@@ -94,13 +94,15 @@ const R = window.Radio = {
     const N = G.T.N, v = avgV(G), dist = c => c.lap * N + c.prog, gp = (a, b) => (dist(a) - dist(b)) * G.T.step / v, pick = (a, k) => a[Math.abs(k | 0) % a.length];
     const tcol = c => { try { return (typeof teamById === 'function' ? teamById(c.team).c1 : null) || '#e10600'; } catch (e) { return '#e10600'; } };
     const tnm = c => { try { return typeof teamById === 'function' ? teamById(c.team).name : ''; } catch (e) { return ''; } };
-    const rv = (c, text, key, o) => this.say('"' + text + '"', Object.assign({ bat: true, key, rep: 40, why: 'rival radio', hdr: `HEARD · ${c.code} · ${tnm(c)}`, tc: tcol(c) }, o || {}));
+    const near = c => c === P || c.team === P.team || Math.abs((pos.get(c) || 99) - (pos.get(P) || 0)) <= 2; /* s34v: rival radio only from his teammate or the cars right around him (P+-2) */
+    const rv = (c, text, key, o) => !near(c) ? false : this.say('"' + text + '"', Object.assign({ bat: true, key, rep: 40, why: 'rival radio', hdr: `HEARD · ${c.code} · ${tnm(c)}`, tc: tcol(c) }, o || {}));
+    const pos = new Map(S.map((c, i) => [c, i + 1]));
     const live = c => !c.dnf && !c.finished && !c.pitS && !c.cleared;
     const ok = () => now - (st.batT || -99) > 8;
     const fire = f => { if (ok() && f()) st.batT = now; };
     st.n = (st.n || 0);
     /* positions: who swapped with whom since the last look */
-    const pos = new Map(S.map((c, i) => [c, i + 1])), prev = st.bpos || null; st.bpos = pos;
+    const prev = st.bpos || null; st.bpos = pos;
     if (prev && P.lap >= 1 && now - (G.raceStart || 0) > 25) {
       const sw = [];
       for (const [c, p] of pos) { const q = prev.get(c); if (q != null && q > p && p <= 8 && live(c)) { /* c moved up */
