@@ -4024,7 +4024,7 @@ const Game = {
     if (c.pitS) { c.qLapOK = false; return; }
     if (q.flag) { c.qMode = 'in'; c.qLapOK = false; if (c.isAI) c.qWantIn = true; return; }
     if (c === P) { if (this.pitReq) { c.qMode = 'in'; c.qLapOK = false; } else { c.qMode = 'push'; c.qLapOK = true; if (window.Radio) window.Radio.event('qPush', { left: q.left }); } return; }
-    if (c.qMode === 'out' && c.qPushLeft > 0 && !c.qPrep && q.left > q.lapRef * 1.2 && this.qTraffic(c, 1.8)) { c.qPrep = true; c.qLapOK = false; return; } // still in someone's dirty air at the line: one more slow lap to find a gap
+    if (c.qMode === 'out' && c.qPushLeft > 0 && !c.qPrep && q.left > q.lapRef * (c.qBest == null && this.diff === 'pro' && !q.fp ? 2.6 : 1.2) && this.qTraffic(c, 1.8)) { c.qPrep = true; c.qLapOK = false; return; } // still in someone's dirty air at the line: one more slow lap to find a gap
     if (c.qMode === 'push' && c.qPushLeft <= 0 && !c.qExtra && c.qWasBad) { c.qExtra = true; c.qPushLeft = 1; } // that lap was ruined (traffic, a big moment, deleted): the tyres have one more in them
     c.qWasBad = false;
     if (c.qPushLeft > 0) { c.qMode = 'push'; c.qLapOK = true; c.qImp = 0; c.qPushLeft--; const ww = this.wx ? this.wx.w : 0, top = (c.target || 0) < (this.refLap || 0) * 1.012; c.lapK = 1 + (Math.random() - 0.5) * (0.006 + ww * (top ? 0.02 : 0.034)); this.qMistRoll(c); }
@@ -4054,6 +4054,7 @@ const Game = {
     if (c.isAI && Math.random() < (MISTAKE[this.diff] || 0.05) * 0.8) invalid = true; // the odd lap deleted for track limits
     const s = splits && splits.length >= 3 ? [splits[0], splits[1] - splits[0], splits[2] - splits[1]] : null; c.qLaps++;
     if (s) { c.qSec = s.map((v, i) => { if (invalid) return 'x'; let k = 'y'; if (q.bestSec[i] == null || v < q.bestSec[i]) { q.bestSec[i] = v; k = 'p'; } else if (c.qPB[i] == null || v < c.qPB[i]) k = 'g'; if (c.qPB[i] == null || v < c.qPB[i]) c.qPB[i] = v; return k; }); }
+    if (invalid && c.isAI && state.diff === 'pro' && !q.fp && c.qBest == null && !c.dnf && (q.flag || q.left < q.outT * 0.9)) invalid = false; /* s34u: Pro, an AI whose only lap was deleted with no time left for another run keeps it (it left 2 drivers with no time in a session) */
     c.qLast = { ms, invalid };
     if (invalid) c.qDelT = this.time; else if (c.qBest == null || ms < c.qBest) { c.qBest = ms; c.qBestT = this.time; }
     if (c.isAI) c.qWasBad = invalid || (c.qImp || 0) > 40 || c.qMistBig || ms > (c.target || 1e9) * 1012; c.qMistBig = false;
@@ -4177,7 +4178,7 @@ const Game = {
     const need = c => c.qBest == null || c.qBest > (c.target || 1e9) * 1012; // no lap yet / only a scruffy one: first in the queue
     const cand = this.cars.filter(c => c.isAI && c.garage && c.qPlan && c.qPlan.length).sort((a, b) => need(b) - need(a));
     for (const c of cand) {
-      const r = c.qPlan[0]; if (q.left < q.outT * (need(c) ? 0.97 : 1.03)) { c.qPlan = []; continue; }
+      const r = c.qPlan[0]; if (q.left < q.outT * (need(c) ? 0.97 : 1.03)) { c.qPlan = []; continue; } /* s34u: Pro, a car with no time yet still goes out while its out-lap can reach the line before the flag (after a red flag a short session forfeited a whole queue of cars) */
       if (need(c) && r.late && q.t < r.at && q.left < q.outT * 1.25) r.at = q.t; // running out of time with nothing decent: go now
       if (q.t >= r.at && this.boxClear(c) && q.t - (q.lastOut == null ? -99 : q.lastOut) > q.lapRef * (r.late ? 0.045 : 0.075)) { c.qPlan.shift(); this.goOut(c, r.push); q.lastOut = q.t; } }
     { const N = this.T.N, perS = N / q.lapRef; for (const c of this.cars) { if (!c.isAI || c.garage) continue; c.qGapSlow = false; const pr = c.prog || 0, rem = pr < 0 ? -pr : N - pr; if (c.qMode !== 'out' || c.pitS || rem <= 0 || rem > N * 0.85) continue; // out lap: back off to make a clear gap (in seconds) to the car ahead before the push lap
