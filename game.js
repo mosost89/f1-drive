@@ -3976,14 +3976,15 @@ const Game = {
     const q = this.q, L = len / lapRef;
     this.cars.forEach(c => { c.qBest = null; c.qBestT = 0; c.qPB = [null, null, null]; c.qSec = null; c.qLast = null; c.qDelT = -99; c.qLaps = 0; c.qMode = 'garage'; c.qPlan = [];
       if (c.isAI) { const r = Math.random(), top = (c.target || 0) < (this.refLap || 0) * 1.012;
-        if (round === 3) c.qPlan = r < 0.6 ? [{ at: (0.5 + Math.random() * 0.6) * lapRef, push: 2 }] : [{ at: (L - 1.55 - Math.random() * 0.25) * lapRef, push: 1 }];
+        if (round === 3 && state.diff === 'pro' && !fp) c.qPlan = [{ at: 0, push: 1 }, { at: 0, push: 1, late: 1 }]; /* s34s: Pro Q3: every car banks a lap early, then improves late (a single late-only run that got deleted left 2 drivers with no time) */
+        else if (round === 3) c.qPlan = r < 0.6 ? [{ at: (0.5 + Math.random() * 0.6) * lapRef, push: 2 }] : [{ at: (L - 1.55 - Math.random() * 0.25) * lapRef, push: 1 }];
         else { const two = !(top && r < 0.25); c.qPlan = [{ at: Math.random() * (round === 1 ? 0.9 : 0.5) * lapRef, push: Math.random() < 0.25 ? 2 : 1 }]; if (two) c.qPlan.push({ at: (L - 1.45 - Math.random() * 0.35) * lapRef, push: 1, late: 1 }); else c.qPlan[0].push = 2; } }
       this.toGarage(c, true); });
     { // spread the runs out like real teams do: every car gets its own slot in the queue at the pit exit, so the field is strung out on track instead of nose-to-tail
       const spread = (runs, a, b) => { for (let k = runs.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [runs[k], runs[j]] = [runs[j], runs[k]]; }
         runs.forEach((r, k) => { r.at = (a + (b - a) * (runs.length > 1 ? k / (runs.length - 1) : 0.5) + (Math.random() - 0.5) * 0.02) * lapRef; }); };
       const ai = this.cars.filter(c => c.isAI && c.qPlan && c.qPlan.length), first = [], late = [];
-      ai.forEach(c => c.qPlan.forEach((r, k) => (r.late || (round === 3 && r.push === 1) ? late : k === 0 ? first : late).push(r)));
+      ai.forEach(c => c.qPlan.forEach((r, k) => (r.late || (round === 3 && r.push === 1 && state.diff !== 'pro') ? late : k === 0 ? first : late).push(r)));
       if (round === 3) { spread(first, 0.35, 1.25); spread(late, L - 2.2, L - 1.5); }
       else { spread(first, 0.02, round === 1 ? 1.15 : 0.95); spread(late, L - 2.45, L - 1.55); }
     }
