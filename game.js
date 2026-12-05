@@ -1907,7 +1907,7 @@ function proRacecraft(c, T, G, v, myL, ti, nx, ny, tx0, ty0, now, aLo, aHi) {
       c.pDefLap = c.lap; break; } }
   /* attack: a slower car ahead in my lane */
   const odd = o => o.failing || o.limp || o.spinUntil > now || o.mistUntil > now || o.wideUntil > now || (o.speed || 0) < v * 0.75 || o.blue; /* a car in trouble is driven round by the normal rules, never attacked */
-  if (c.pAtkT > now && c.pAtkO && !c.pAtkO.dnf && !c.pAtkO.pitS && !odd(c.pAtkO)) { const o = c.pAtkO, al = (o.x - c.x) * tx0 + (o.y - c.y) * ty0; if (al > -3 && al < 40) { const oL = (o.x - T.X[c.idx]) * nx + (o.y - T.Y[c.idx]) * ny, aim = clamp(oL + c.pAtkS * 3.4, -lim, lim); if (Math.abs(aim - oL) > 3.0 && proLaneClear(c, T, G, nx, ny, tx0, ty0, aim, o, -7, Math.max(30, v * 1.2))) return aim - R.off[ti]; } return null; }
+  if (c.pAtkT > now && c.pAtkO && !c.pAtkO.dnf && !c.pAtkO.pitS && !odd(c.pAtkO)) { const o = c.pAtkO, al = (o.x - c.x) * tx0 + (o.y - c.y) * ty0; if (al > -3 && al < Math.max(16, v * 0.9)) { /* s34x: the commit range and the attack range match now (they used to differ: an attack launched from a tow run expired 40+ m out, before it ever steered) */ const oL = (o.x - T.X[c.idx]) * nx + (o.y - T.Y[c.idx]) * ny, aim = clamp(oL + c.pAtkS * 3.4, -lim, lim); if (al < 40 && Math.abs(aim - oL) > 3.0 && proLaneClear(c, T, G, nx, ny, tx0, ty0, aim, o, -7, Math.max(30, v * 1.2))) { c.pAtkT = now + 0.9; return aim - R.off[ti]; } if (al >= 40) c.pAtkT = now + 0.9; return null; } return null; }
   // s33n: one committed attempt, then a short reset. Do not choose a fresh side every frame.
   if (c.pAtkNext > now) return null;
   for (const o of G.cars) { if (o === c || o.dnf || o.pitS || o.cleared || o.finished || odd(o)) continue;
@@ -1973,7 +1973,15 @@ function aiInput2(c, T, G, skill) {
       if (along > -7.2 && along < 7.2) { // ALONGSIDE / overlapping: keep my side of him, leave a car width, never turn in
         let s = Math.sign(myL - oL); if (!s) s = c.gridPos > o.gridPos ? 1 : -1;
         if (s > 0) aLo = Math.max(aLo, oL + 3.0); else aHi = Math.min(aHi, oL - 3.0);
-        if (along > 0.6 || (along > -0.6 && (c.gridPos || 0) > (o.gridPos || 0))) { sqBy = sqBy && sqBy.along > along ? sqBy : { along, ov }; } // he is ahead (dead level: the one who started behind): I'm the one who backs out if there is no room (s14: both used to back out)
+        let backOut = along > 0.6, crn = false; // he is ahead: I'm the one who backs out if there is no room (s14: both used to back out)
+        if (!backOut && along > -0.6) { // dead level
+          backOut = (c.gridPos || 0) > (o.gridPos || 0); // the one who started behind backs out (lap 1 convention)
+          if (c.lap >= 2 && G.diff === 'pro' && G.session === 'race' && !G.mp && !G.mpGuest) { /* s34x PRO: past lap 1 the corner decides, not the grid slot - dead level, the car on the inside of the next braking zone owns it and the outside car backs out, so a committed attack can actually finish */
+            let bz2 = -1; const sc2 = Math.round(160 / T.step); for (let j = 2; j <= sc2; j++) { if (c.prof[(c.idx + j) % N] < v * 0.85) { bz2 = j; break; } }
+            if (bz2 > 0 && bz2 * T.step > 20 && bz2 * T.step < 150) { let ap2 = (c.idx + bz2) % N, km2 = 0; for (let j = bz2; j < bz2 + 30; j++) { const q = (c.idx + j) % N; if (Math.abs(T.K[q]) > km2) { km2 = Math.abs(T.K[q]); ap2 = q; } }
+              const ins2 = Math.sign(R.off[ap2]) || Math.sign(T.K[ap2]) || 0; if (ins2) { backOut = (myL - oL) * ins2 < 0; crn = backOut; } } }
+        }
+        if (backOut) { sqBy = sqBy && sqBy.along > along ? sqBy : { along, ov, crn }; }
         continue;
       }
       if (di >= 1 && Math.abs(dl) < 2.8) { // car ahead in my lane
@@ -1994,7 +2002,7 @@ function aiInput2(c, T, G, skill) {
     if (aLo > -1e9 || aHi < 1e9) { // a car alongside: stay on my side of it
       const lo = Math.max(-lim, aLo), hi = Math.min(lim, aHi); let absT = R.off[ti] + tgt;
       if (lo > hi) { absT = aLo > lim ? lim : aHi < -lim ? -lim : (lo + hi) / 2; if (sqBy) cap = Math.min(cap, Math.max(4, sqBy.ov - 2)); } // no room: tuck in behind
-      else if (sqBy && HALF_W < 4.6) { let bz = false; for (let j = 0; j < Math.round(45 / T.step); j++) if (c.prof[(c.idx + j) % N] < v * 0.8) { bz = true; break; } if (bz) cap = Math.min(cap, Math.max(4, sqBy.ov - 1.5)); } // narrow street circuit: no two-wide into a corner, the car behind tucks in
+      else if (sqBy && (HALF_W < 4.6 || sqBy.crn)) { let bz = false; for (let j = 0; j < Math.round(45 / T.step); j++) if (c.prof[(c.idx + j) % N] < v * 0.8) { bz = true; break; } if (bz) cap = Math.min(cap, Math.max(4, sqBy.ov - 1.5)); } // narrow street circuit, or (s34x PRO) he owns the corner: no two-wide into it, the car behind tucks in
       else absT = clamp(absT, lo, hi);
       tgt = absT - R.off[ti]; aEng = true;
     }
