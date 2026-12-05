@@ -83,14 +83,14 @@ const Q = window.Quali = {
     w.times[round] = rows;
     // s23f2: damage carries into the next session (repair still running, or a car that can't be fixed); same rules for the AI
     { const P = G.player; if (!P.spectator) { w.rep = P.qRep && P.qRep.left > 0 ? P.qRep.left : 0; w.repKind = P.qRep ? P.qRep.kind : ''; w.term = !!P.qOut; } w.aiOut = G.cars.filter(c => c.isAI && c.qOut).map(c => c.code).concat(w.aiOut || []); }
-    const nOut = round < 3 ? 6 : 0, out = rows.slice(rows.length - nOut), pi = rows.findIndex(r => r.f.player), playerOut = out.some(r => r.f.player), watching = pi < 0;
+    const nOut = round < 3 ? 6 : 0, nTimed = rows.filter(r => r.t != null && r.t > 0).length, out = nTimed >= 2 && round < 3 ? rows.filter((r, k) => k >= rows.length - nOut || !(r.t != null && r.t > 0)) : rows.slice(rows.length - nOut), pi = rows.findIndex(r => r.f.player), playerOut = out.some(r => r.f.player), watching = pi < 0;
     w.alive = rows.filter(r => !out.includes(r)).map(r => r.f.key);
     if (watching && w.outAt == null) w.outAt = round;
     const done = round >= 3;
     if (!done) { w.round = round + 1; this.qSave(); w.round = round; } /* s30m: Q1 / Q2 done is saved: a reload comes back at the start of the next part */
     const simRest = () => { let r2 = w.round; while (r2 < 3) { r2++; w.round = r2; const rr = this.sim(r2); if (r2 < 3) w.alive = rr.slice(0, rr.length - 6).map(r => r.f.key); } };
     const lead = rows[0] && rows[0].t;
-    const html = `<div style="margin-bottom:4px">${QL}${round} · ${F.trackFlagHTML(w.def)} ${esc(w.def.cat === 'mine' ? F.trackFull(w.def) : w.def.name)}</div><table class="res">` + rows.map((r, k) => { const ko = round < 3 && k >= rows.length - nOut;
+    const html = `<div style="margin-bottom:4px">${QL}${round} · ${F.trackFlagHTML(w.def)} ${esc(w.def.cat === 'mine' ? F.trackFull(w.def) : w.def.name)}</div><table class="res">` + rows.map((r, k) => { const ko = out.includes(r);
       return `<tr class="${r.f.player ? 'me' : ''} ${round < 3 && k === rows.length - nOut - 1 ? 'cut' : ''}"><td>${k + 1}</td><td><i style="background:${F.teamById(r.f.team).c1}"></i>${F.flagImg(r.f.player ? F.playerNat() : F.keyNat(r.f.key))} ${esc(r.f.name)}</td><td class="${ko ? 'out' : ''}">${r.t ? (k === 0 ? fmt(r.t * 1000) : '+' + (r.t - lead).toFixed(3)) : 'NO TIME'}</td><td>${ko ? 'OUT' : ''}</td></tr>`; }).join('') + '</table>';
     G.paused = true; $('#qbox').classList.remove('on');
     if (done) { this.pole(G); return; }

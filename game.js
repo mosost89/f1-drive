@@ -4194,7 +4194,7 @@ const Game = {
   qEnd() { const q = this.q; if (!q || q.ended) return; q.ended = true; q.on = false; this.phase = 'done'; this.ff = 1; this.qPanel(false); this.specEnd(); document.body.classList.remove('redflag'); { const ff = $('#specFF'); if (ff) ff.textContent = '⏩ ×1'; } this.cars.forEach(c => { if (!c.garage) { c.vx *= 0.3; c.vy *= 0.3; } });
     $('#blueF').classList.remove('on'); setTimeout(() => { if (this.running && window.Quali && window.Quali.sessionEnd) window.Quali.sessionEnd(this); }, 1400); },
   qRow(c, k, lead, full) {
-    const q = this.q, P = this.player, cut = q.cut, out = q.round < 3 && k >= cut, now = this.time;
+    const q = this.q, P = this.player, cut = q.cut, out = q.round < 3 && (k >= cut || (c.qBest == null && !q.fp)), now = this.time;
     const st = c.garage ? '<u class="pit">IN PIT</u>' : c.pitS ? '<u class="pit">PIT LANE</u>' : now - c.qDelT < 6 ? '<u class="del">DELETED</u>' : c.qMode === 'out' ? '<u class="out">OUT LAP</u>' : c.qMode === 'in' ? '<u class="out">IN LAP</u>' : c.qMode === 'push' ? '<u class="push">PUSH</u>' : '';
     const t = c.qBest == null ? 'NO TIME' : c === lead ? fmt(c.qBest) : '+' + ((c.qBest - lead.qBest) / 1000).toFixed(3);
     const sec = c.qSec ? c.qSec.map(s => `<a class="s${s}"></a>`).join('') : '<a></a><a></a><a></a>';
