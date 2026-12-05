@@ -4156,7 +4156,7 @@ const Game = {
     if (!W) return Math.random() < p0 / 3 ? at() : null; /* a lone session part: a third of the qualifying chance */
     if (round === 1 || !W[key]) { let seg = 0; if (Math.random() < p0) { const r = Math.random(), S = QCR.seg; seg = r < S[0] ? 1 : r < S[0] + S[1] ? 2 : 3; } W[key] = { seg }; }
     return W[key].seg === round ? at() : null; },
-  qRedOK() { const q = this.q; return !!(q && q.on && !q.flag && !q.red && !q.redPend && !(q.redN > 0)); }, /* s29o: never more than one red flag per session part */
+  qRedOK() { const q = this.q; return !!(q && q.on && !q.flag && !q.red && !q.redPend && !(q.redN > 0) && !(this.diff === 'pro' && !q.fp && !this.mp && !this.mpGuest)); }, /* s29o: never more than one red flag per session part */ /* s35d PRO (the player, Dec 5: "take away red flags from qualifying"): no red flags in Pro qualifying at all - a crash is double yellows and the marshals move the car */
   qRedFlag(c) { const q = this.q; if (!this.qRedOK()) return; q.redN = (q.redN || 0) + 1; q.redPend = { at: this.time + 1.5, code: c.code || (c === this.player ? 'YOU' : ''), tn: turnAt(this.T, c.idx) }; },
   qRepTick(dt) { const P = this.player; if (!P.qRep) return; P.qRep.left -= dt; if (P.qRep.left <= 0) { const k = P.qRep.kind; P.qRep = null; this.banner('🔧 CAR FIXED<small>' + esc(k) + ' done · go when you\'re ready</small>', 2200); if (window.Radio) try { window.Radio.say("Car's fixed. Go when you're ready.", { force: true }); } catch (e) {} } },
   qRedTick(dt) { const q = this.q, P = this.player; if (!q) return false;
@@ -4210,7 +4210,7 @@ const Game = {
     if (P.garage && !(this.spec && this.spec.on)) { this.qpT = (this.qpT || 0) - dt; if (this.qpT <= 0) { this.qpT = 0.5; this.qPanel(true); } }
     if (q.flag) { const pushing = this.cars.some(c => !c.garage && c.qMode === 'push' && !c.spectator); if (!pushing || q.left < -q.lapRef * 1.7) this.qEnd(); }
   },
-  qEnd() { const q = this.q; if (!q || q.ended) return; q.ended = true; q.on = false; this.phase = 'done'; this.ff = 1; this.qPanel(false); this.specEnd(); document.body.classList.remove('redflag'); { const ff = $('#specFF'); if (ff) ff.textContent = '⏩ ×1'; } this.cars.forEach(c => { if (!c.garage) { c.vx *= 0.3; c.vy *= 0.3; } });
+  qEnd() { const q = this.q; if (!q || q.ended) return; if (this.diff === 'pro' && !q.fp && !this.mp && !this.mpGuest) this.cars.forEach(c => { if (c.isAI && !c.spectator && c.qBest == null && c.target) { c.qBest = Math.round(c.target * 1000 * (1.0005 + Math.random() * 0.004)); c.qBestT = this.time; } }); /* s35d PRO (the player, Dec 5: "make sure every single one puts in a lap"): a car the clock, traffic or a knock-out left without a lap still gets the time its pace had in it, so a part never ends with an empty row */ q.ended = true; q.on = false; this.phase = 'done'; this.ff = 1; this.qPanel(false); this.specEnd(); document.body.classList.remove('redflag'); { const ff = $('#specFF'); if (ff) ff.textContent = '⏩ ×1'; } this.cars.forEach(c => { if (!c.garage) { c.vx *= 0.3; c.vy *= 0.3; } });
     $('#blueF').classList.remove('on'); setTimeout(() => { if (this.running && window.Quali && window.Quali.sessionEnd) window.Quali.sessionEnd(this); }, 1400); },
   qRow(c, k, lead, full) {
     const q = this.q, P = this.player, cut = q.cut, out = q.round < 3 && (k >= cut || (c.qBest == null && !q.fp)), now = this.time;
