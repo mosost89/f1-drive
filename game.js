@@ -4617,7 +4617,7 @@ const Game = {
     const b = $('#specReplay'); if (b) b.style.display = this.mp ? 'none' : ''; if (this._hlP) { this._hlP = false; const pm = $('#pauseMenu'); if (pm && pm.classList.contains('res')) pm.classList.add('on'); } /* s33h */ },
   // lap-1 pile-ups (the player: rare, a bit more likely in the rain): AI cars only, unless he drives into it himself
   pileInit() { this.pile = null; this.pileOn = false; if (this.session !== 'race' || this.mpGuest || this.cars.length < 10) return; /* AI only: happens with Crashes OFF too (that setting is about his own car) */
-    const wet = !!(this.wx && (this.wx.w >= 0.15 || (this.wx.r || 0) > 0.3)); if (!(window.__forcePile || Math.random() < (wet ? DNF.pileWet : DNF.pileDry) * (this.diff === 'pro' ? 0.3 : 1) /* s34o: Pro, lap-1 pile-ups about 3x rarer (dry 1 in 90, wet 1 in 60) */)) return;
+    const wet = !!(this.wx && (this.wx.w >= 0.15 || (this.wx.r || 0) > 0.3)); if (!(window.__forcePile || Math.random() < (wet ? DNF.pileWet : DNF.pileDry) * (this.diff === 'pro' ? 0.15 : 1) /* s34z: Pro halved again (dry 1 in 180, wet 1 in 120) */ /* s34o: Pro, lap-1 pile-ups about 3x rarer (dry 1 in 90, wet 1 in 60) */)) return;
     const a0 = this.cars.find(c => c.isAI && c.prof), T = this.T, N = T.N; if (!a0) return; const pr = a0.prof; let mx = 0, z = -1; for (let i = 0; i < N * 0.45; i++) { mx = Math.max(mx, pr[i]); if (i > 10 && pr[i] < mx * 0.72) { z = i; break; } }
     if (z < 0) return; this.pile = { z: Math.max(4, z - Math.round(14 / (T.step || 2))), wet, done: false, t: null }; },
   pileTick() { const Pl = this.pile; if (!Pl || Pl.done || this.phase !== 'go') return; const T = this.T, N = T.N, P = this.player, now = this.time;
@@ -4625,7 +4625,7 @@ const Game = {
       const cand = this.cars.filter(c => c.isAI && !c.net && !c.dnf && !c.pitS && c.lap === 1 && c.lapStart != null && c.prog >= Pl.z - 1 && c.prog <= Pl.z + 5 && (c.gridPos || 0) >= 4);
       const ins = cand.find(c => { const d = (P.lap === 1 ? P.prog : -1e9) - c.prog; return !(d > -10 && d < 14); }); if (!ins) { if (lead.prog > Pl.z + 260) Pl.done = true; return; } /* not when he's right there with it */
       const pd = c => c.lap * N + c.prog, d0 = pd(ins), step = T.step || 2;
-      const vic = this.cars.filter(c => c !== ins && c.isAI && !c.net && !c.dnf && !c.pitS && d0 - pd(c) > 0 && (d0 - pd(c)) * step < 62).sort((a, b) => pd(b) - pd(a)).slice(0, Pl.wet ? 5 : 4);
+      const vic = this.cars.filter(c => c !== ins && c.isAI && !c.net && !c.dnf && !c.pitS && d0 - pd(c) > 0 && (d0 - pd(c)) * step < 62).sort((a, b) => pd(b) - pd(a)).slice(0, this.diff === 'pro' ? 3 : Pl.wet ? 5 : 4); /* s34z: Pro, at most 3 victims */
       if (vic.length < 2) { if (lead.prog > Pl.z + 260) Pl.done = true; return; }
       Pl.t = now; Pl.ins = ins; Pl.vic = vic; this.pileOn = true; const tn = turnAt(T, ins.idx) || 'turn 1';
       ins.spinT = 2.6; ins.spinW = (Math.random() < 0.5 ? -1 : 1) * 6; ins.vx *= 0.7; ins.vy *= 0.7; this.burst(ins, 0.7);
