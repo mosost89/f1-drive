@@ -163,7 +163,10 @@ const CAREER_LAPEXP = 0.64;
 function careerParams(team, T) { const base = carParams(teamById('mercedes')); const gap = team.id === 'aston' ? 0.025 : CAR_GAP[team.id] != null ? CAR_GAP[team.id] : 0.05; if (!(gap > 0)) return base;
   let gk = 0.93; try { const R = trackRef(T); gk = gapK(R.ref * humanK(T.def) * paceFix(T.def)); } catch (e) {} const f = Math.pow(1 + gap * gk, -1 / CAREER_LAPEXP);
   return { vmax: base.vmax * f, acc: base.acc * f, grip: base.grip * f }; }
+/* s35e PRO (the player, Dec 5: "top 8 fighting in the top 8 all the way / in back Williams Cadillac Aston Martin / a little up is Haas and Audi / a little up fighting for Q3 is Alpine and RB"): the Pro team tiers as he called them; the top four keep their measured stats */
+const PRO_TIER_S = { alpine: [93, 92, 92], rb: [92, 93, 92], audi: [90, 91, 90], williams: [87, 87, 88], aston: [88, 88, 89] };
 function carParams(team) {
+  if (team && state.diff === 'pro' && state.team !== team.id) { const o = PRO_TIER_S[team.id]; if (o) return { vmax: 95.5 * statMul(o[0]) * SETUP.v, acc: 13.5 * statMul(o[1]), grip: 8.0 * statMul(o[2]) * SETUP.g }; }
   return { vmax: 95.5 * statMul(team.s[0]) * SETUP.v, acc: 13.5 * statMul(team.s[1]), grip: 8.0 * statMul(team.s[2]) * SETUP.g };
 }
 /* s30o: a CLASSIC car (classic.js) from its real stats: top speed (km/h) x this track's drag setup, power per kg (hp over the weight with the driver; the 2026 car
@@ -1729,8 +1732,8 @@ function calibrateProQ(G, T) {
     // Match the car the player would get in this mode. Career car tiers/upgrades remain real car differences.
     let p = G.careerCar ? careerParams(c.team, T) : carParams(c.team);
     if (G.careerCar && CFX) { const gap = c.team.id === 'aston' ? 0.025 : CAR_GAP[c.team.id] || 0; const form = paceGap(c.code, c.team.id, T.def, true, (CAR_GAP[c.team.id] != null ? CAR_GAP[c.team.id] : 0.05) <= 0.006 ? techFl : 0) - gap; const k = Math.pow(1 + clamp(form, -0.025, 0.025), -1 / CAREER_LAPEXP); p = { vmax: p.vmax * k, acc: p.acc * k, grip: p.grip * k }; }
-    const h = proQHuman(T, p); if (!h) { const r = proQReference(T, p); if (!r) { c.qCtrl = null; return; } c.p = p; c.qCtrl = r.q; c.prof = proQProfile(T, p, r.q); c.target = r.t; c.qPot = r.t; c.qH = null; return; } /* s33p: no verified humanized lap -> the full measured limit, never a made-up one */
-    c.p = h.p; c.qCtrl = h.q; c.prof = proQProfile(T, h.p, h.q); c.target = h.t; c.qPot = h.t; c.qH = h; c.skill = 1; c.aggr = AGGR.pro; /* s34j: qPot/qH - its own potential and humanized lap, the benchmark floor and boost source */
+    const h = proQHuman(T, p); if (!h) { const r = proQReference(T, p); if (!r) { c.qCtrl = null; return; } c.p = p; c.qCtrl = r.q; c.prof = proQProfile(T, p, r.q); c.target = r.t * proDrvK(c.code); c.qPot = r.t * proDrvK(c.code); c.qH = null; return; } /* s33p: no verified humanized lap -> the full measured limit, never a made-up one */
+    c.p = h.p; c.qCtrl = h.q; c.prof = proQProfile(T, h.p, h.q); c.target = h.t * proDrvK(c.code); c.qPot = h.t * proDrvK(c.code); c.qH = h; c.skill = 1; c.aggr = AGGR.pro; /* s34j: qPot/qH - its own potential and humanized lap, the benchmark floor and boost source */
   });
   const b0 = Math.min(...G.cars.filter(c => c.isAI && c.qPot != null).map(c => c.qPot)); G.cars.forEach(c => { if (c.isAI && c.qPot != null) c.qGap = c.qPot - b0; }); /* s34j: tier gaps behind the fastest car, frozen for the weekend benchmark */
   proQBenchApply(G, T); /* s34j: a benchmark set earlier this weekend (SQ before Q) applies from the start of this session too */
@@ -1750,13 +1753,14 @@ function proQBoostFor(T, h, tgt) { /* s34j: the grip allowance that makes this c
 }
 function proQBenchKey(G) { const ch = G && G.champ; return ch ? 'c' + (ch.cid || '') + ':' + (ch.i != null ? ch.i : ch.round) : 'w' + (state.proWkN || 0); }
 function proQBench(G) { if (window.__proQB != null) return state.diff === 'pro' ? window.__proQB : null; const b = state.proQB; return b && G && b.key === proQBenchKey(G) && state.diff === 'pro' ? b.t : null; } /* s34j: his weekend benchmark, keyed to the career round or the quick-weekend roll so a new weekend always resets it */
-function proQJit(code, key) { let h = 0; const s0 = (code || '') + '|' + (key || ''); for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) | 0; return ((h >>> 0) % 1000) / 1000 * 2 - 1; } /* s34p: a small stable per-car wobble (+-0.2 % of his benchmark) so the field splits around his lap, some faster some slower, and teammates are not tied */
+function proQJit(code, key) { let h = 0; const s0 = (code || '') + '|' + (key || ''); for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) | 0; return ((h >>> 0) % 1000) / 1000 * 2 - 1; }
+function proDrvK(code) { const D = window.F1DB, d = D && D.get(code); return d && d.pace ? 1 + (D.gapOf(d.pace) - 0.0029) : 1; } /* s35e PRO (the player, Dec 5: points "should be Alonso and not Stroll"): the driver counts on top of the car, on the calibrated F1DB.gapOf scale centred on the grid's mean (Verstappen ~ -0.25 %, a 78-rated driver ~ +0.2 %), so teammates are ordered by their own pace, not a coin flip */ /* s34p: a small stable per-car wobble (+-0.2 % of his benchmark) so the field splits around his lap, some faster some slower, and teammates are not tied */
 function proQBenchApply(G, T) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
   const B = proQBench(G); if (!B || !G.cars) return;
   const anchor = B * 0.998, jk = proQBenchKey(G);
   G.cars.forEach(c => { if (!c.isAI || c.qPot == null || !c.qH) return;
     const gap = Math.min(c.qGap * 0.4, B * 0.045); /* s34p (the player, Dec 4: "some faster some slower, even the slower cars shouldn't be 10 seconds slower than me"): the tier gaps compress toward his benchmark (x0.4, capped at 4.5 % of his lap) instead of following him at full distance */
-    const tgt = Math.min(anchor + gap + B * 0.002 * proQJit(c.code, jk), c.qPot * 1.005); /* the floor: a junk first lap never slows the field below its own potential (a car already faster than him keeps its own pace - it does not adopt) */
+    const tgt = Math.min((anchor + gap) * proDrvK(c.code) + B * 0.002 * proQJit(c.code, jk), c.qPot * 1.005); /* the floor: a junk first lap never slows the field below its own potential (a car already faster than him keeps its own pace - it does not adopt) */
     const b = proQBoostFor(T, c.qH, tgt);
     c.target = b.t < tgt ? b.t : tgt; c.qCtrl = b.q; c.qBoost = b.gk; c.prof = proQProfile(T, b.ps, b.q);
   });
@@ -1789,7 +1793,7 @@ function calibrateField(G, T) {
         target = (b.t < tgt ? b.t : tgt) * PRO_R_TRIM; c.qBoost = b.gk; /* the same grip allowance lets it actually run the benchmarked race pace */
       }
     }
-    c.target = target;
+    c.target = target * proDrvK(c.code); /* s35e: the driver counts in the race too */
     const tb = carParams(c.team), sl = 1 / Math.max(0.2, F.slope || 1); F.team = F.team || {};
     if (F.team[c.team.id] == null) { // this team's straight-line car: estimate the corner grip that puts it on the reference lap, then one Newton step on a real sim lap
       const lt = (F.sv || 0) * Math.log(tb.vmax / base.vmax) + (F.sa || 0) * Math.log(tb.acc / base.acc), f0 = F.f * Math.pow(Math.exp(-lt), sl), t1 = simLap(T, aiCar(tb, vm, f0), 1.0);
