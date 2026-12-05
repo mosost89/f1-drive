@@ -3975,10 +3975,11 @@ const Game = {
     this.q = { on: true, round, len, t: 0, left: len, flag: false, lapRef, outT: lapRef * 1.32, bestSec: [null, null, null], evo0: fp ? 0.994 + 0.003 * (fp - 1) : 1 + 0.006 * (round - 1), evoGain: 0.006, cut: fp ? this.cars.length : Math.max(0, this.cars.length - (round < 3 ? 6 : 0)), ended: false, fp, sq };
     this.phase = 'go'; this.raceStart = 0; this.evo = this.q.evo0; this.ff = 1; this.pitReq = false; this.pitBtnLbl();
     const q = this.q, L = len / lapRef;
-    this.cars.forEach(c => { c.qBest = null; c.qBestT = 0; c.qPB = [null, null, null]; c.qSec = null; c.qLast = null; c.qDelT = -99; c.qLaps = 0; c.qMode = 'garage'; c.qPlan = [];
+    this.cars.forEach(c => { c.qBest = null; c.qBestT = 0; c.qPB = [null, null, null]; c.qSec = null; c.qLast = null; c.qDelT = -99; c.qLaps = 0; c.qMode = 'garage'; c.qPlan = []; c.qRetry = 0;
       if (c.isAI) { const r = Math.random(), top = (c.target || 0) < (this.refLap || 0) * 1.012;
         if (round === 3 && state.diff === 'pro' && !fp) c.qPlan = [{ at: 0, push: 1 }, { at: 0, push: 1, late: 1 }]; /* s34s: Pro Q3: every car banks a lap early, then improves late (a single late-only run that got deleted left 2 drivers with no time) */
         else if (round === 3) c.qPlan = r < 0.6 ? [{ at: (0.5 + Math.random() * 0.6) * lapRef, push: 2 }] : [{ at: (L - 1.55 - Math.random() * 0.25) * lapRef, push: 1 }];
+        else if (state.diff === 'pro') c.qPlan = [{ at: Math.random() * (round === 1 ? 0.9 : 0.5) * lapRef, push: 1 }, { at: (L - 1.45 - Math.random() * 0.35) * lapRef, push: 1, late: 1 }]; /* s34w: Pro Q1/Q2 - every car gets two single-lap runs on fresh sets (a one-run gamble or a second push on a dead set was eliminating fast cars) */
         else { const two = !(top && r < 0.25); c.qPlan = [{ at: Math.random() * (round === 1 ? 0.9 : 0.5) * lapRef, push: Math.random() < 0.25 ? 2 : 1 }]; if (two) c.qPlan.push({ at: (L - 1.45 - Math.random() * 0.35) * lapRef, push: 1, late: 1 }); else c.qPlan[0].push = 2; } }
       this.toGarage(c, true); });
     { // spread the runs out like real teams do: every car gets its own slot in the queue at the pit exit, so the field is strung out on track instead of nose-to-tail
@@ -4025,8 +4026,8 @@ const Game = {
     if (c.pitS) { c.qLapOK = false; return; }
     if (q.flag) { c.qMode = 'in'; c.qLapOK = false; if (c.isAI) c.qWantIn = true; return; }
     if (c === P) { if (this.pitReq) { c.qMode = 'in'; c.qLapOK = false; } else { c.qMode = 'push'; c.qLapOK = true; if (window.Radio) window.Radio.event('qPush', { left: q.left }); } return; }
-    if (c.qMode === 'out' && c.qPushLeft > 0 && !c.qPrep && q.left > q.lapRef * (c.qBest == null && this.diff === 'pro' && !q.fp ? 2.6 : 1.2) && this.qTraffic(c, 1.8)) { c.qPrep = true; c.qLapOK = false; return; } // still in someone's dirty air at the line: one more slow lap to find a gap
-    if (c.qMode === 'push' && c.qPushLeft <= 0 && !c.qExtra && c.qWasBad) { c.qExtra = true; c.qPushLeft = 1; } // that lap was ruined (traffic, a big moment, deleted): the tyres have one more in them
+    if (c.qMode === 'out' && c.qPushLeft > 0 && !c.qPrep && q.left > q.lapRef * (c.qBest == null && this.diff === 'pro' && !q.fp ? 2.6 : 1.2) && this.qTraffic(c, this.diff === 'pro' ? 2.6 : 1.8)) { c.qPrep = true; c.qLapOK = false; return; } // still in someone's dirty air at the line: one more slow lap to find a gap (s34w: Pro wants 2.6 s of clear air, Q1 traffic was ruining whole runs)
+    if (c.qMode === 'push' && c.qPushLeft <= 0 && !c.qExtra && c.qWasBad && !(this.diff === 'pro' && !q.fp && ((c.qPlan && c.qPlan.length) || ((c.qRetry || 0) < 2 && q.left >= q.outT * 1.15)))) { c.qExtra = true; c.qPushLeft = 1; } // that lap was ruined (traffic, a big moment, deleted): the tyres have one more in them. s34w: Pro, with a fresh run still planned (or a rescue run available) the car pits for the fresh set instead - the worn lap was ~2.5-3 s off and ate the window for the real run (NOR's Q1 exit, HAD's Q3 P9 in testing)
     c.qWasBad = false;
     if (c.qPushLeft > 0) { c.qMode = 'push'; c.qLapOK = true; c.qImp = 0; c.qPushLeft--; const ww = this.wx ? this.wx.w : 0, top = (c.target || 0) < (this.refLap || 0) * 1.012; c.lapK = 1 + (Math.random() - 0.5) * (0.006 + ww * (top ? 0.02 : 0.034)); this.qMistRoll(c); }
     else { c.qMode = 'in'; c.qLapOK = false; c.qWantIn = true; }
@@ -4177,14 +4178,22 @@ const Game = {
     q.t += dt; q.left = q.len - q.t; this.evo = q.evo0 + q.evoGain * Math.min(1, q.t / q.len);
     if (!q.flag && q.left <= 0) { q.flag = true; this.banner('🏁 CHEQUERED FLAG<small>' + (P.qMode === 'push' ? 'finish this lap!' : 'session over') + '</small>', 2200); if (window.Radio) window.Radio.event('qFlag', {}); }
     const need = c => c.qBest == null || c.qBest > (c.target || 1e9) * 1012; // no lap yet / only a scruffy one: first in the queue
+    if (this.diff === 'pro' && !q.fp && !q.flag) { /* s34w (the player, Dec 4: "the top 8 qualify the top 8 most of the time, not always"): a car sitting in the drop
+         zone (or still without a time) with its planned runs spent gets one more run on a fresh set while there is time for it - one deleted / impeded run no longer
+         ends a fast car's session (it ended PIA's Q2 and HAD's Q1 in testing). Max two rescues per session, so variance survives, it just stops being a coin flip. */
+      const ord = this.qOrder();
+      for (const c of this.cars) { if (!c.isAI || !c.garage || c.pitS || c.dnf || c.qOut || !c.qPlan || c.qPlan.length || (c.qRetry || 0) >= 2) continue;
+        if (c.qBest != null && ord.indexOf(c) < q.cut) continue;
+        if (q.left < q.outT * 1.15) continue;
+        c.qRetry = (c.qRetry || 0) + 1; c.qPlan = [{ at: q.t, push: 1 }]; } }
     const cand = this.cars.filter(c => c.isAI && c.garage && c.qPlan && c.qPlan.length).sort((a, b) => need(b) - need(a));
     for (const c of cand) {
       const r = c.qPlan[0]; if (q.left < q.outT * (need(c) ? 0.97 : 1.03)) { c.qPlan = []; continue; } /* s34u: Pro, a car with no time yet still goes out while its out-lap can reach the line before the flag (after a red flag a short session forfeited a whole queue of cars) */
-      if (need(c) && r.late && q.t < r.at && q.left < q.outT * 1.25) r.at = q.t; // running out of time with nothing decent: go now
+      if (need(c) && r.late && q.t < r.at && (q.left < q.outT * 1.25 || (this.diff === 'pro' && !q.fp && q.left < q.len * 0.45))) r.at = q.t; // running out of time with nothing decent: go now (s34w: Pro pulls a no-time car forward from mid-session, not only at the panic window - a late release that misses the flag was leaving cars with no time at all)
       if (q.t >= r.at && this.boxClear(c) && q.t - (q.lastOut == null ? -99 : q.lastOut) > q.lapRef * (r.late ? 0.045 : 0.075)) { c.qPlan.shift(); this.goOut(c, r.push); q.lastOut = q.t; } }
     { const N = this.T.N, perS = N / q.lapRef; for (const c of this.cars) { if (!c.isAI || c.garage) continue; c.qGapSlow = false; const pr = c.prog || 0, rem = pr < 0 ? -pr : N - pr; if (c.qMode !== 'out' || c.pitS || rem <= 0 || rem > N * 0.85) continue; // out lap: back off to make a clear gap (in seconds) to the car ahead before the push lap
         if (q.left < rem / perS / 0.72 + 3) continue; // no time left to wait: just go
-        const want = ((c.target || 1e9) < (this.refLap || 0) * 1.008 ? 3.6 : 2.8) * perS; // the quick cars want more clear air
+        const want = ((c.target || 1e9) < (this.refLap || 0) * 1.008 ? 3.6 : 2.8) * (this.diff === 'pro' ? 1.3 : 1) * perS; // the quick cars want more clear air (s34w: Pro builds a bigger gap on the out lap)
         for (const o of this.cars) { if (o === c || o.garage || o.pitS || o.qMode === 'in') continue; let di = o.idx - c.idx; if (di > N / 2) di -= N; if (di < -N / 2) di += N; if (di >= 1 && di < want) { c.qGapSlow = true; c.qGapBy = o; break; } } } }
     // car on a fast lap right behind him while he is on an out / in lap: move over
     if (!P.garage && P.qMode !== 'push') { let by = null; const N = this.T.N; for (const o of this.cars) { if (o === P || o.garage || o.qMode !== 'push' || o.pitS) continue; let di = o.idx - P.idx; if (di > N / 2) di -= N; if (di < -N / 2) di += N; if (di <= -1 && di >= -40) by = o; }

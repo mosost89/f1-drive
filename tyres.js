@@ -19,7 +19,7 @@ function keyOf(G, c) { return c === G.player ? 'ME' : (c.code || ''); }
 
 function newCar(fmt, mon) { const A = Object.assign({}, ALLOC[fmt === 'spr' ? 'spr' : 'std']); if (mon) A.W = 3; const s = []; let i = 0;
   ['S', 'M', 'H', 'I', 'W'].forEach(c => { for (let k = 0; k < A[c]; k++) s.push({ i: i++, c, w: 0, u: 0, r: '', rt: '', l: 0 }); });
-  if (fmt !== 'spr') { const q3 = s.filter(x => x.c === 'S').pop(); if (q3) q3.r = 'q3'; }
+  if (fmt !== 'spr') { const S8 = s.filter(x => x.c === 'S'), n = (F.state && F.state.diff === 'pro') ? 2 : 1; /* s34w (the player, Dec 5: "ai getting slower laps in q3... q3 should be the fastest"): on Pro, Q3's two runs both get a fresh soft (a second reserved set) - the late run on a used Q1/Q2 set was 2-3 s off and scrambled the Q3 order */ S8.slice(-n).forEach(x => { x.r = 'q3'; }); }
   return { s, ql: {}, sq: {} }; }
 const live = car => car.s.filter(x => !x.rt);
 const avail = (car, stage) => live(car).filter(x => !(x.r === 'q3' && stage !== 'q3' && stage !== 'race'));
