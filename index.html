@@ -7,7 +7,7 @@
    1) A #room=CODE (or ?room=CODE) is saved to sessionStorage AND localStorage with a timestamp before anything else, so a reload can't lose it.
    2) version.json is read past every cache. If the live build is newer than this page, the waiting service worker is told to take over and the page reloads ONCE (guarded per version) onto the new build, room code kept. mp.js waits for this before joining. */
 (function () {
-  var BUILD = 's35f', KEY = 'f1PendingRoom', TRY = 'f1BootTry', code = null, hash0 = location.hash || '';
+  var BUILD = 's35g', KEY = 'f1PendingRoom', TRY = 'f1BootTry', code = null, hash0 = location.hash || '';
   var B = window.F1BOOT = { build: BUILD, pending: true, reloading: false, room: null }; window.F1D_VERSION = BUILD; /* s29t: every module URL reads this one tag */
   function done() { B.pending = false; }
   try { var m = (location.hash || '').match(/^#room=([A-Za-z0-9]{4,8})/); if (m) code = m[1]; else { var q = new URLSearchParams(location.search).get('room'); if (q && /^[A-Za-z0-9]{4,8}$/.test(q)) code = q; } } catch (e) {}
@@ -72,8 +72,8 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="F1 Drive">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="leaflet.css?v=s35f">
-<link rel="stylesheet" href="style.css?v=s35f">
+<link rel="stylesheet" href="leaflet.css?v=s35g">
+<link rel="stylesheet" href="style.css?v=s35g">
 </head>
 <body>
 <div id="app">
@@ -89,7 +89,7 @@
       <div class="hm-modes"><button type="button" class="hm-mode" id="hmRookie">ROOKIE <small>Cadillac seat ›</small></button><button type="button" class="hm-mode" id="hmOwner">TEAM OWNER <small>12th team ›</small></button></div>
     </div>
     <div class="hm-tag" id="homePick"></div>
-    <div class="hm-ver"><b id="verTag">v s35f</b> · FAN-MADE</div>
+    <div class="hm-ver"><b id="verTag">v s35g</b> · FAN-MADE</div>
     <div class="hm-row">
       <button type="button" class="hm-t" id="hmChamp" style="--a:#ffd200"><span class="go">›</span><span class="i">📅</span><span><b>Championship</b><small id="hmChampSub">Your calendar, your grid</small></span></button>
       <button type="button" class="hm-t" id="hmQuick" style="--a:#e10600"><span class="go">›</span><span class="i">🏁</span><span><b>Quick Race</b><small>GP · Sprint · Time trial</small></span></button>
@@ -347,24 +347,24 @@
   <div class="rotov" id="rotOv" aria-live="polite"><div class="rotbox"><div class="rotphone"><span class="logo-f1">F1</span></div><b>Rotate your phone ↻</b><small>F1 Drive plays sideways</small></div></div>
   <div class="rotate" id="rotateHint">Turn your phone sideways for the best view ↻</div>
 </div>
-<script src="leaflet.js?v=s35f"></script>
-<script src="tracks.js?v=s35f"></script>
-<script src="flags.js?v=s35f"></script>
-<script src="drivers.js?v=s35f"></script>
-<script src="classic.js?v=s35f"></script>
-<script src="game.js?v=s35f"></script>
-<script src="champ.js?v=s35f"></script>
-<script src="weekend.js?v=s35f"></script>
-<script src="archive.js?v=s35f"></script>
-<script src="chal.js?v=s35f"></script>
-<script src="net.js?v=s35f"></script>
-<script src="mp.js?v=s35f"></script>
-<script src="sound.js?v=s35f"></script>
-<script src="radio.js?v=s35f"></script>
-<script src="tyres.js?v=s35f"></script>
-<script src="menu.js?v=s35f"></script>
-<script src="career.js?v=s35f"></script>
-<script src="sync.js?v=s35f"></script>
+<script src="leaflet.js?v=s35g"></script>
+<script src="tracks.js?v=s35g"></script>
+<script src="flags.js?v=s35g"></script>
+<script src="drivers.js?v=s35g"></script>
+<script src="classic.js?v=s35g"></script>
+<script src="game.js?v=s35g"></script>
+<script src="champ.js?v=s35g"></script>
+<script src="weekend.js?v=s35g"></script>
+<script src="archive.js?v=s35g"></script>
+<script src="chal.js?v=s35g"></script>
+<script src="net.js?v=s35g"></script>
+<script src="mp.js?v=s35g"></script>
+<script src="sound.js?v=s35g"></script>
+<script src="radio.js?v=s35g"></script>
+<script src="tyres.js?v=s35g"></script>
+<script src="menu.js?v=s35g"></script>
+<script src="career.js?v=s35g"></script>
+<script src="sync.js?v=s35g"></script>
 <script>
 window.F1D_VERSION = 's33b';
 (function () { // a tab left open (or restored by the phone) keeps running the old build: check the published version and reload onto the new one
