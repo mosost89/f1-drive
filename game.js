@@ -2040,13 +2040,15 @@ function aiInput2(c, T, G, skill) {
     }
     // ---- racecraft around the player: uses his real position on the track (lateral + along), not just progress ----
     let pdi = P ? P.idx - c.idx : 1e9; if (pdi > N / 2) pdi -= N; if (pdi < -N / 2) pdi += N;
+    const proLine = G.diff === 'pro' && c.isAI && G.session === 'race' && !G.mp && !G.mpGuest;
     if (P && P !== c && !P.dnf && !P.cleared && !c.finished && !(P.pitS && Math.abs(latOf(T, P)) > HALF_W + 0.5) && !c.pitS && Math.abs(pdi) < 22) {
       const tx = T.TX[c.idx], ty = T.TY[c.idx];
       const along = (P.x - c.x) * tx + (P.y - c.y) * ty; // + = player ahead of me
       const pL = (P.x - T.X[c.idx]) * nx + (P.y - T.Y[c.idx]) * ny, pv = Math.max(0, P.speed || 0);
       const GAP = 3.9, limA = Math.max(0, HALF_W - 1.3); // centre-to-centre room = a car width + a safety margin around him
       let absT = R.off[ti] + tgt, lo = -limA, hi = limA, hold = false;
-      if (along > -8.6 && along < 8.6) {
+      const rearOnLine = proLine && along < 0 && Math.abs(pL - myL) < 1.4;
+      if (!rearOnLine && along > (proLine ? -5.8 : -8.6) && along < 8.6) {
         // ALONGSIDE / OVERLAPPING: keep my side, leave him a car width, never turn into him
         engaged = true; c.defSide = 0;
         let s = Math.sign(myL - pL); if (!s) s = (pL < 0 ? 1 : -1);
@@ -2081,7 +2083,7 @@ function aiInput2(c, T, G, skill) {
             if (c.passSide) { absT = clamp(pL + c.passSide * (GAP + 0.2), -limA, limA); engaged = true; }
           } else c.passSide = 0;
         } else c.passSide = 0;
-        if (along <= -8.6 && along > -40) {
+        if (!proLine && along <= -8.6 && along > -40) {
           // PLAYER BEHIND: one defensive move to cover the inside before a braking zone (never under braking, no weaving)
           let bz = -1; const scan = Math.round(140 / T.step);
           for (let j = 2; j <= scan; j++) { if (c.prof[(c.idx + j) % N] < v * 0.8) { bz = j; break; } }
@@ -2103,6 +2105,22 @@ function aiInput2(c, T, G, skill) {
           else { absT = c.defSide * Math.min(limA, HALF_W * 0.45 + 1); engaged = true; }
         }
         if (hold && !c.defSide) { absT = myL; engaged = true; }
+      }
+      // s36d Pro: no blocking move just because the player is behind. If normal traffic
+      // or a return to the racing line would cross a closing player's lane, keep this lane.
+      if (proLine && pdi <= 0 && along < 0 && (along <= -5.8 || rearOnLine) && !c.failing && !P.garage && !P.finished) {
+        const rear = -pdi * T.step, close = pv - v;
+        if (rear < 12 || (close > 2 && rear < 6 + close * 1.05)) {
+          const here = myL - R.off[c.idx], player = latOf(T, P) - R.off[P.idx];
+          const pvLat = clamp(-(P.vx || 0) * T.TY[P.idx] + (P.vy || 0) * T.TX[P.idx], -7, 7);
+          const projected = player + pvLat * 0.25, aim = engaged ? absT - R.off[ti] : tgt;
+          const loP = Math.min(player, projected) - 2, hiP = Math.max(player, projected) + 2;
+          const crosses = x => (x > here + 0.15 && here < hiP && x > loP && player > here + 0.15) || (x < here - 0.15 && here > loP && x < hiP && player < here - 0.15);
+          if (crosses(aim) || crosses(lane)) {
+            // Hold the current offset from the racing line, not a world-space heading through a bend.
+            absT = R.off[ti] + here; lane = here; engaged = true;
+          }
+        }
       }
       // nose-to-tail: he is ahead and our cars overlap sideways -> brake for real instead of just easing off
       c.avoidP = (along > 0 && along < 30 && Math.abs(pL - myL) < 3.1) ? { gap: along - 6.6, vc: v - pv } : null;
