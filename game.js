@@ -984,6 +984,7 @@ const SC_DELTA = 0.62; /* s25c: share of race pace allowed under a safety car un
 /* s29b (the player: "fix the formation lap it should be faster"): formation-lap pace. lead/leadMax = the leader's share of the race speed profile and top speed (m/s; was 0.6 / 50);
    close/closeMax = the rest closing up (was 0.78 / 60); catch* = a car more than catchGap m behind the car ahead catches up harder; gap0+gapR = the bumper gap each car keeps (was 6-18 m);
    park = the deceleration into the grid box (m/s2, red flag keeps 4.5); snapT = an AI car held still that long in the grid approach is put in its box (red flag keeps 10 s); endT = from the last car in its box to the lights (s); heat = the formation lap's tyre heating x (weaving / brake tests load cold rubber harder: more heat from the same g; a slow lap still leaves them cold) */
+const FORM_RATE = 1.4; // s36e: shorter formation lap in real time, without raising cold-tyre corner speeds.
 const FMK = { lead: 0.87, leadMax: 74, close: 0.92, closeMax: 79, catchGap: 45, catchK: 0.94, catchMax: 84, heat: 1.35, gap0: 3, gapR: 6, park: 8, snapT: 3, endT: 3 }; /* s31f: a touch brisker (was 0.85 / 70 / 0.9 / 76 / 0.92 / 80) now the contact chaos is gone; cornering stays inside cold-tyre grip (sqrt(0.9) ~ 0.95) */
 const RFG = { longL: 15, minLeft: 5, leftShare: 0.25, rollWait: 10, /* s29p: was 6 (RACE SUSPENDED, then TRACK CLEAR 4 s before the pit exit opens, both readable) */ tolL: 4, tolS: 2.2, overMax: 8, penOver: 6, resetT: 15, aiSnapT: 10, zone: 350 }; /* s25d: red-flag restart by race length + his own line-up: standing start only in races of longL+ laps with max(minLeft, leftShare) laps left; he stops in his box himself (tolL m along / tolS m across is in it), can't run more than overMax m past it, a marshal reset after resetT s if he is stuck or way off (+5 s only when more than penOver m past his box); an AI car held still aiSnapT s in the approach is put in its slot */
 const QCR = { q: 0.067, sq: 0.05, fp: 0.05, wet: 1.5, seg: [0.5, 0.3, 0.2], heavy: 0.5 }; /* s29o (the player 4:26 AM Nov 3: "the red flag in qualifying happens literally every qualifying" / "ai car's crash in every qualifying session" / 4:45 AM: "1 out of 5 is too much"): the scripted AI quali crash was rolled at 20% for EVERY session part (Q1, Q2, Q3, SQ1-3, each practice) and nearly every one was called a red flag (any crash over 187 km/h = big). Now: one roll per qualifying (q, ~1 in 15 dry, ~1 in 6 full wet) / sprint qualifying (sq) for the whole Q1-Q3, placed in one part (seg weights Q1/Q2/Q3), more likely in the wet (x 1 + wet * w), practice fp per session; a crash is heavy (red flag) with p heavy, otherwise double yellows and the marshals move the car; at most one red flag per session part */
@@ -3028,7 +3029,7 @@ const Game = {
     cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(t => this.frame(t));
     updateRotateHint('race');
   },
-  stop() { try { this.cdClean(); } catch (e) {} if (window.Chal && this.chal) try { window.Chal.end(); } catch (e) {} if (window.MP && this.mp) try { window.MP.gameStopped(); } catch (e) {} { const wc = $('#wxChip'); if (wc) wc.className = 'wxchip'; this.wxHK = null; } ['#poleOv', '#qpanel', '#gridPick'].forEach(s => { const e = $(s); if (e) e.classList.remove('on'); }); if (this.q) this.q.on = false; if (window.Podium) window.Podium.hide(); const so = document.getElementById('standOv'); if (so) so.classList.remove('on'); this.running = false; cancelAnimationFrame(this.raf); pointers.clear(); Object.keys(touch).forEach(k => touch[k] = false); },
+  stop() { const sbt = $('#formSkip'); if (sbt) sbt.hidden = true; try { this.cdClean(); } catch (e) {} if (window.Chal && this.chal) try { window.Chal.end(); } catch (e) {} if (window.MP && this.mp) try { window.MP.gameStopped(); } catch (e) {} { const wc = $('#wxChip'); if (wc) wc.className = 'wxchip'; this.wxHK = null; } ['#poleOv', '#qpanel', '#gridPick'].forEach(s => { const e = $(s); if (e) e.classList.remove('on'); }); if (this.q) this.q.on = false; if (window.Podium) window.Podium.hide(); const so = document.getElementById('standOv'); if (so) so.classList.remove('on'); this.running = false; cancelAnimationFrame(this.raf); pointers.clear(); Object.keys(touch).forEach(k => touch[k] = false); },
   togglePause(force) {
     if (this.phase === 'done' && !this.paused) return;
     this.paused = force != null ? force : !this.paused;
@@ -3058,7 +3059,10 @@ const Game = {
       if (this.phase !== 'go') { this.skipping = false; if (so) so.classList.remove('on'); }
       if (window.Sfx) window.Sfx.update(this, dt); if (this.skipping) return; }
     if (this.replay) { this.replayStep(dt); if (window.Sfx) window.Sfx.update(this, 0); if (!podEl.classList.contains('on')) this.draw(); return; } // s23f: the replay (the race waits)
-    if (!this.paused || (this.mp && this.phase !== 'done')) { const n = this.session === 'quali' && this.q && this.q.on && (this.player.garage || this.player.spectator) ? (this.ff || 1) : 1; const sp = dt > 0.034 && !this.mp ? 2 : 1; /* s28n: a slow frame runs as two half steps, so a lagging phone keeps the same car-to-car physics */ for (let k = 0; k < n && this.running && (!this.paused || this.mp); k++) for (let q = 0; q < sp && this.running; q++) this.update(dt / sp); }
+    if (!this.paused && this.phase === 'form') {
+      const span = dt * FORM_RATE, steps = Math.max(1, Math.ceil(span * 60));
+      for (let k = 0; k < steps && this.running && this.phase === 'form'; k++) this.update(span / steps);
+    } else if (!this.paused || (this.mp && this.phase !== 'done')) { const n = this.session === 'quali' && this.q && this.q.on && (this.player.garage || this.player.spectator) ? (this.ff || 1) : 1; const sp = dt > 0.034 && !this.mp ? 2 : 1; /* s28n: a slow frame runs as two half steps, so a lagging phone keeps the same car-to-car physics */ for (let k = 0; k < n && this.running && (!this.paused || this.mp); k++) for (let q = 0; q < sp && this.running; q++) this.update(dt / sp); }
     if (window.Sfx) window.Sfx.update(this, dt);
     if (podEl.classList.contains('on')) return; // podium scene owns the GPU while it is up
     this.draw();
@@ -3120,7 +3124,7 @@ const Game = {
      boxes (the s25d red-flag box logic: rfGridMan for him, rfGridIn for the AI) and the start lights come on. Rules (FIA Sporting Regulations, simplified and
      forgiving): no overtaking (a warning, then +5 s if he keeps the place); a car that is delayed (stopped / far too slow) may be passed, may take its places
      back before the leader reaches the grid, otherwise it starts from the back; the AI weaves and does brake tests to put heat in the tyres. Phase 'form'
-     runs its own small loop (no lap timing, no race incidents). Auto: on for races of 15+ laps and full distance (setting: Auto / Always / Off; SKIP button).
+     runs its own small loop (no lap timing, no race incidents). s36e: shorter in real time; can be skipped to the lights.
      Never in multiplayer (both phones start together, as before). */
   formWanted() { if (this.session !== 'race' || this.mp || this.mpGuest || window.__noForm || !this.gridSlots || !this.gridSlots.length) return false; if (window.__forceForm) return true;
     return !!this.champ && !this.chal; }, /* s28s (the player, Oct 29): a formation lap in EVERY championship / career-season race (sprints included), never anywhere else (quick race, quick weekend, time trial, challenge, multiplayer); no setting turns it off */
@@ -3131,7 +3135,8 @@ const Game = {
     this.form = { t0: now, relT: now, order, gs, lapM: N * T.step, passP: false, back: false, warnT: null, pen: 0, slowT: 0, stopT: 0, doneT: null, endT: null, said: {} };
     order.forEach((c, k) => { c.fm = { d0: c.prog, w0: Math.random() * 6, wf: 0.75 + Math.random() * 0.2, wa: 2.2 + Math.random() * 0.7, gap: FMK.gap0 + Math.random() * FMK.gapR, bt: null, btT: 0, nextBt: now + 10 + Math.random() * 25 }; c.rfGrid = false; c.rfAuto = false; c.rfMan = null; c.rfSnap = null; c._rfS0 = null; ttStart(c, this, 'grid'); });
     const sb = $('#scBar'); if (sb) { sb.innerHTML = '🟢 FORMATION LAP <b>NO OVERTAKING</b>'; sb._rf = null; sb.classList.add('on'); }
-    const pb = $('#pitBtn'); if (pb) pb.classList.add('fmskip'); /* s28s: no SKIP any more (always a full formation lap): the PIT button is hidden for the lap */
+    const pb = $('#pitBtn'); if (pb) pb.classList.add('fmskip');
+    const sbt = $('#formSkip'); if (sbt) sbt.hidden = false;
     if (P.plH) { this.banner('FORMATION LAP<small>you start from the pit lane · stay at the pit exit, the field goes round without you</small>', 3200); return; } /* s29j */
     this.banner('FORMATION LAP<small>no overtaking · weave to warm the tyres · stop in your grid box P' + (order.indexOf(P) + 1) + '</small>', 3200);
     if (window.Radio && !P.dnf) try { window.Radio.say('Formation lap. Get heat in the tyres and brakes: weave, a couple of brake tests. No overtaking. Grid slot P' + (order.indexOf(P) + 1) + '.', { force: true }); } catch (e) {} },
@@ -3196,12 +3201,12 @@ const Game = {
     if (s) F.gs.set(P, s); F.order = F.order.filter(c => c !== P).concat([P]); P.gridPos = n; P.rfMan = null;
     this.banner('START FROM THE BACK<small>' + (why === 'slow' ? 'too slow on the formation lap' : why === 'stall' ? 'the car stopped on the formation lap' : 'you lost your places on the formation lap') + ' · grid slot P' + n + '</small>', 2800);
     this.ticker('<b>' + esc(P.code || '') + '</b> will start from the back of the grid'); if (window.Radio) try { window.Radio.say('We have to start from the back. Head down, long race.', { force: true }); } catch (e) {} },
-  formSkip() { const F = this.form; if (!F) return; F.order.forEach(c => { if (c.dnf) return; const s = F.gs.get(c); if (s) Object.assign(c, { rfGrid: true, x: s.x, y: s.y, h: s.h, vx: 0, vy: 0, speed: 0, rfSnap: null });
+  formSkip() { const F = this.form; if (!F || this.phase !== 'form' || this.paused || !this.running) return; F.order.forEach(c => { if (c.dnf) return; const s = F.gs.get(c); if (s) Object.assign(c, { rfGrid: true, x: s.x, y: s.y, h: s.h, vx: 0, vy: 0, speed: 0, rfSnap: null });
       const tt = c.tt; if (tt && c.tyre) { const ty = c.tyre.c, A = ttAmb(this), tgt = ty === 'W' ? A.trk + 22 : ty === 'I' ? 66 : 82 + (A.trk - 36) * 0.3; for (let i = 0; i < 4; i++) { const t = tgt + Math.random() * 4 - (i < 2 ? 0 : 1.5); tt.b[i] = Math.max(tt.b[i], t); tt.s[i] = Math.max(tt.s[i], t); } ttGrip(c, this); } }); /* the tyres as a formation lap leaves them */
     this.banner('FORMATION LAP SKIPPED<small>everyone is in their grid box</small>', 1400); this.formEnd(); },
   formEnd() { const F = this.form, P = this.player; if (!F) return;
     F.order.forEach(c => { const s = F.gs.get(c); if (s && !c.dnf) { Object.assign(c, { x: s.x, y: s.y, h: s.h, vx: 0, vy: 0, speed: 0, steer: 0, prog: s.prog, idx: s.idx }); if (s.lap != null) c.lap = s.lap; } c.rfGrid = false; c.rfAuto = false; c.rfMan = null; c.rfSnap = null; c._rfS0 = null; c.fm = null; c.lock = 0; c.spinT = 0; if (c.tt) c.tt.fm = 1; /* s29b: warmed by a formation lap (radio) */ });
-    this.form = null; this.rfMark = null; this.rfCue(null); this.scLim = null; const sb = $('#scBar'); if (sb) { sb.classList.remove('on'); sb._rf = null; } const pb = $('#pitBtn'); if (pb) pb.classList.remove('fmskip'); this.pitBtnLbl();
+    this.form = null; const sbt = $('#formSkip'); if (sbt) sbt.hidden = true; this.rfMark = null; this.rfCue(null); this.scLim = null; const sb = $('#scBar'); if (sb) { sb.classList.remove('on'); sb._rf = null; } const pb = $('#pitBtn'); if (pb) pb.classList.remove('fmskip'); this.pitBtnLbl();
     this.phase = 'lights'; this.lightT = 0; this.lightHold = 0; this.last = performance.now(); if (window.Radio && !P.dnf) try { window.Radio.say(P.plH ? 'Field is on the grid. Lights coming. We wait for the green at the end of the pit lane, limiter on.' : 'Good. Lights coming. Bite point, focus.', { force: true }); } catch (e) {} try { this.hud(); } catch (e) {} }, /* s29j */
   formUpdate(dt) { const T = this.T, P = this.player, F = this.form; if (!F) { this.phase = 'lights'; return; } this.time += dt;
     let inp = playerInput(); inp = P.dnf ? { steer: 0, gas: 0, brake: 1 } : this.formPlayer(P, inp);
@@ -6546,7 +6551,8 @@ function load3D() {
   return load3DP;
 }
 $('#camBtn').addEventListener('click', e => { e.stopPropagation(); Game.cycleCam(); });
-$('#pitBtn').addEventListener('click', e => { e.stopPropagation(); if (Game.form) return; /* s28s: the formation lap can't be skipped (Game.formSkip stays for tests) */ if (!(Game.session === 'race' || Game.session === 'quali') || Game.player.pitS || Game.player.garage) return;
+$('#formSkip').addEventListener('click', e => { e.stopPropagation(); Game.formSkip(); });
+$('#pitBtn').addEventListener('click', e => { e.stopPropagation(); if (Game.form) return; if (!(Game.session === 'race' || Game.session === 'quali') || Game.player.pitS || Game.player.garage) return;
   { const P = Game.player; if (Game.session === 'race' && Game.diff === 'pro' /* s30z: the PIT exchange is PRO only */ && !(P.mech && (P.retireIn || P.mech.fix)) && Game.pitAsk('hud')) return; } /* s30x: PIT in a race = ask the engineer (tap again to confirm) */
   if (Game.session === 'race' && !Game.pitReq && Game.player.lap >= Game.raceLaps()) { Game.banner('LAST LAP<small>no pit stop on the final lap</small>', 1000); return; }
   { const P = Game.player; if (P.mech && P.retireIn && Game.pitReq) { Game.banner('⚠ BOX TO RETIRE<small>THE CAR CAN\'T CONTINUE</small>', 1400); return; } if (P.mech && P.mech.fix && Game.pitReq) P.mech.waved = true; } // s22b
