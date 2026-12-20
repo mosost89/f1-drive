@@ -1726,7 +1726,7 @@ function proQHuman(T, p) { /* s33p: this car's human-realistic reference: its me
   }
   proQHCache.set(key, out); return out;
 }
-function calibrateProQ(G, T) {
+function calibrateProQ(G, T, mainQuali) {
   if (PRO_Q_UNRESOLVED.has(T.def.id)) return false;
   const base = carParams(teamById('mercedes')), top = proQHuman(T, base); if (!top) return false;
   G.refLap = top.t; G.diff = 'pro'; G.racePace = null; AIP = AIP_PRO; TY_LIN = 0.18;
@@ -1739,7 +1739,7 @@ function calibrateProQ(G, T) {
     c.p = h.p; c.qCtrl = h.q; c.prof = proQProfile(T, h.p, h.q); c.target = h.t * proDrvK(c.code); c.qPot = h.t * proDrvK(c.code); c.qH = h; c.skill = 1; c.aggr = AGGR.pro; /* s34j: qPot/qH - its own potential and humanized lap, the benchmark floor and boost source */
   });
   const b0 = Math.min(...G.cars.filter(c => c.isAI && c.qPot != null).map(c => c.qPot)); G.cars.forEach(c => { if (c.isAI && c.qPot != null) c.qGap = c.qPot - b0; }); /* s34j: tier gaps behind the fastest car, frozen for the weekend benchmark */
-  proQBenchApply(G, T); /* s34j: a benchmark set earlier this weekend (SQ before Q) applies from the start of this session too */
+  proQBenchApply(G, T, mainQuali); /* s34j: a benchmark set earlier this weekend (SQ before Q) applies from the start of this session too */
   return true;
 }
 const PRO_Q_BOOST_MAX = 1.6; /* s34j: the most grip a benchmarked AI car can be given (user, Dec 4: if he can make the lap the top cars should match it). Measured at Canada: x1.4 is a legal 63.5 s; the bisection finds the lightest allowance that lands on each target, and a controller illegal at the cap walks down to what it can hold */
@@ -1775,15 +1775,16 @@ function proQJit2(code, key) { let h = 2166136261 >>> 0; const s0 = (code || '')
 function proQJit(code, key) { let h = 0; const s0 = (code || '') + '|' + (key || ''); for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) | 0; return ((h >>> 0) % 1000) / 1000 * 2 - 1; }
 function proDrvK(code) { const D = window.F1DB, d = D && D.get(code); return d && d.pace ? 1 + (D.gapOf(d.pace) - 0.0029) : 1; } /* s35e PRO (the player, Dec 5: points "should be Alonso and not Stroll"): the driver counts on top of the car, on the calibrated F1DB.gapOf scale centred on the grid's mean (Verstappen ~ -0.25 %, a 78-rated driver ~ +0.2 %), so teammates are ordered by their own pace, not a coin flip */ /* s34p: a small stable per-car wobble (+-0.2 % of his benchmark) so the field splits around his lap, some faster some slower, and teammates are not tied */
 /* s36a PRO, measured Dec 9: at Monza the benchmark targets sit BELOW the fastest lap the boosted controllers can legally hold (the bisection's worn-set legality walk-down caps boost at ~1.3-1.5, fastest legal lap ~73.2-73.3 with a 72.5 benchmark), so a target-side offset there changes nothing - delivered Monza laps keep a ~+0.5 s delivery margin over that floor. Moving Monza closer to his lap would need the boosted controllers re-tuned for high grip, a separate stage. Spa/Bahrain-style tracks price and deliver on target. */
-function proQBenchApply(G, T) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
+function proQBenchApply(G, T, mainQuali = false) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
   const B = proQBench(G); if (!B || !G.cars) return;
   const anchor = B * 0.998, jk = proQBenchKey(G);
   G.cars.forEach(c => { if (!c.isAI || c.qPot == null || !c.qH) return;
     const sg = proStarGap(c.code, c.team.id, jk); const gap = Math.min(sg != null ? B * sg : (PRO_REAL_Q[c.team.id] != null ? B * PRO_REAL_Q[c.team.id] : c.qGap * 0.4), B * 0.045); /* s35g: a starred midfield car takes its star gap instead of its team's real 2026 gap */ /* s35f (the player, Dec 5: 'no just like irl'): Pro QUALIFYING gaps per team from the real 2026 season (pitwall.info team-pace, share of the fastest team's lap), following his benchmark; s34p fallback when a team has no real figure. s34p /* s34p (the player, Dec 4: "some faster some slower, even the slower cars shouldn't be 10 seconds slower than me"): the tier gaps compress toward his benchmark (x0.4, capped at 4.5 % of his lap) instead of following him at full distance */
     const pt0q = G.cars.find(x => !x.isAI), mateQ = !!(G.careerCar && pt0q && c.team === pt0q.team); const qCmp = { mercedes: 1, ferrari: 1, redbull: 1, mclaren: 1 }[c.team.id] && !mateQ ? B * (window.__s35qCmp != null ? window.__s35qCmp : 0.010) : 0; /* s35z PRO quali: his teammate is exempt from the top-4 compensation - the mate is his measuring stick and stays priced at the benchmark (level or a hair ahead via jitter), not tuned down with the rivals (the player, Dec 8: 'fix the bug of my teammate being slow he should be fighting on top'). s35y PRO quali: the top 4 teams' boost-priced controllers deliver ~0.5-1.5 % under their targets (track evolution + bisection underpricing, measured at be-1925/bh-2002), which put them 1-2.3 s ahead of his fast lap; price their targets this much slower so the DELIVERED laps sit around his benchmark, spread both ways (the player, Dec 8: "tune them down a little so I have a fair pole fight but still not always") */
     const tgt = Math.max(B * 0.995, Math.min((anchor + gap) * proDrvK(c.code) + B * 0.002 * proQJit(c.code, jk) + qCmp, c.qPot * 1.005)); /* the floor: a junk first lap never slows the field below its own potential (a car already faster than him keeps its own pace - it does not adopt) */ /* s36a PRO (the player, Dec 9: pole 1.8 s clear of him is too much): ...but never more than 0.5% under his Q1 benchmark, whatever a career-developed car's potential says - adaptation always applies, pole stays a fight */
-    const b = proQBoostFor(T, c.qH, tgt);
-    c.target = b.t < tgt ? b.t : tgt; c.qCtrl = b.q; c.qBoost = b.gk; c.prof = proQProfile(T, b.ps, b.q);
+    const adjusted = tgt + (mainQuali ? 0.85 : 0); /* s36g: small post-benchmark Pro quali trim, priced through the existing legal-lap solver; leave race and sprint shootout pace alone. */
+    const b = proQBoostFor(T, c.qH, adjusted);
+    c.target = b.t < adjusted ? b.t : adjusted; c.qCtrl = b.q; c.qBoost = b.gk; c.prof = proQProfile(T, b.ps, b.q);
   });
 }
 const HARD_Q = 0.965; /* s33f (the player, Nov 30: "quiliy should be quick I shouldn't get pole every time... it should be close" - pole in China by ~3 s, 3.2 s over P2 in Bahrain Q1, both on Hard): the Hard field ~3.5 % quicker in QUALIFYING only (race pace keeps DIFF_Q x HARD_RACE; the harder racing is its own stage). Measured: his Bahrain Q1 lap ~86.6 s vs the P1 target 89.8 s; x0.965 puts P1 ~86.7, so pole is a perfect-lap fight decided by tenths, never given. Pro untouched. */
@@ -1791,8 +1792,8 @@ const HARD_RACE = 0.998; /* s30f: on Hard the race pace is another 0.3 % quicker
 function gapK(ref) { return clamp(Math.pow(75 / Math.max(30, ref || 75), 0.65), 0.78, 1.12); } // s23e1: the field spread in seconds grows less than the lap: Austria/Monaco at the low end, Spa/Jeddah at the high end
 function paceFix(def) { const id = def && def.id; return PACE_FIX[id] != null ? PACE_FIX[id] : PACE_FIX_DEF; } // s16: kept as the same share of the lap (1.7 s on the old ~48 s laps = 3.5 %), so real-length laps keep the same feel
 const PRO_R_TRIM = 1.009; /* s33q: the humanized reference on fresh mediums vs softs, measured per track on the 7-track suite (1.0061-1.0099, mean 1.0087). Wear, traffic and dirty air then slow everyone, him included, through the same grip model */
-function calibrateField(G, T) {
-  if (state.diff === 'pro' && G.session === 'quali' && calibrateProQ(G, T)) return;
+function calibrateField(G, T, mainQuali = false) {
+  if (state.diff === 'pro' && G.session === 'quali' && calibrateProQ(G, T, mainQuali)) return;
   const dk = DIFF[state.diff] ? state.diff : 'medium', R = trackRef(T);
   let proR = false, hBase = null, ref = R.ref * humanK(T.def) * paceFix(T.def) * DIFF_Q[dk] * (dk === 'hard' && G.session === 'quali' ? HARD_Q : 1) * (dk === 'pro' && G.session === 'quali' ? 0.968 : 1) * ((dk === 'hard' || dk === 'pro') && G.session === 'race' ? HARD_RACE : 1);
   if (dk === 'pro' && G.session === 'race' && !PRO_Q_UNRESOLVED.has(T.def.id)) { /* s33q (the player, Nov 30: "I started p6 ... and I won 30 seconds ahead"): Pro RACE pace anchors to the same measured car/track potential as quali, in race trim - a win is earned in seconds, never 30 */
@@ -2959,7 +2960,7 @@ const Game = {
       opts.qField.forEach(d => { if (d.player) return; const tm = teamById(d.team), ap = carParams(tm), car = makeCar(tm, tm.drivers[d.di], ap, T, 0, 0);
         car.code = tm.codes[d.di]; car.di = d.di; car.isAI = true; car.assist = true; car.prof = speedProfile(T.R, ap, true); car.lane = 0; car.skill = 0.95; this.cars.push(car); });
       if (!opts.qField.some(d => d.player)) this.player.spectator = true;
-      newQSession(T.def); this.proWet = proWetAt(this.def, this.session, opts); calibrateField(this, T); // s15: a fresh quali-lap swing for this session
+      newQSession(T.def); this.proWet = proWetAt(this.def, this.session, opts); calibrateField(this, T, !opts.fp && !opts.sq && !this.mp && !this.mpGuest); // s15: a fresh quali-lap swing for this session
     }
     { const P0 = this.player; this.cars.forEach(c => { c.isMate = !!(this.careerCar && c.isAI && P0 && c.team === P0.team); }); } /* s33o R2: the teammate is whoever shares his team this weekend - seats move with the career, never a hard-coded name */
     this.player.di = state.driver;
@@ -4127,7 +4128,7 @@ const Game = {
     if (invalid) c.qDelT = this.time; else if (c.qBest == null || ms < c.qBest) { c.qBest = ms; c.qBestT = this.time; }
     if (c.isAI) c.qWasBad = invalid || (c.qImp || 0) > 40 || c.qMistBig || ms > (c.target || 1e9) * 1012; c.qMistBig = false;
     if (c === this.player) { const pos = this.qOrder().indexOf(c) + 1, cut = q.cut;
-      if (!invalid && c.qBest === ms && this.diff === 'pro' && !q.fp && !q.sq && q.round === 1 && !proQBench(this)) { /* s36a PRO (the player, Dec 9: 'my first legit lap in q1 should be the benchmark'): only a Q1 lap sets the weekend benchmark - a sprint shootout lap no longer poisons it */ { const k0 = proQBenchKey(this), o = state.proQB && state.proQB.key === k0 ? state.proQB : { key: k0 }; o[this.proWet ? 'tw' : 't'] = ms / 1000; state.proQB = o; } LS.set('proQB', state.proQB); proQBenchApply(this, this.T); } /* s34j: his first valid lap of the weekend sets the field's benchmark, live, and every later session this weekend reads it */
+      if (!invalid && c.qBest === ms && this.diff === 'pro' && !q.fp && !q.sq && q.round === 1 && !proQBench(this)) { /* s36a PRO (the player, Dec 9: 'my first legit lap in q1 should be the benchmark'): only a Q1 lap sets the weekend benchmark - a sprint shootout lap no longer poisons it */ { const k0 = proQBenchKey(this), o = state.proQB && state.proQB.key === k0 ? state.proQB : { key: k0 }; o[this.proWet ? 'tw' : 't'] = ms / 1000; state.proQB = o; } LS.set('proQB', state.proQB); proQBenchApply(this, this.T, !this.mp && !this.mpGuest); } /* s34j: his first valid lap of the weekend sets the field's benchmark, live, and every later session this weekend reads it */
       if (!invalid && this.diff === 'pro' && !q.fp && !q.sq) { const k0 = proQBenchKey(this), o = state.proQB && state.proQB.key === k0 ? state.proQB : { key: k0 }, wk = this.proWet ? 'twb' : 'tb'; if (!(o[wk] <= ms / 1000)) { o[wk] = ms / 1000; state.proQB = o; LS.set('proQB', state.proQB); } } /* s36b PRO: every valid qualifying lap lowers his race benchmark to his best - the race reads tb/twb, qualifying keeps t/tw */
       if (invalid) this.banner(`<s>${fmt(ms)}</s><small>LAP DELETED · TRACK LIMITS</small>`, 2400);
       else this.banner(`${c.qBest === ms ? '<span style="color:#d77bff">' + fmt(ms) + '</span>' : fmt(ms)}<small>P${pos}${q.round < 3 ? (pos > cut ? ' · IN THE DROP ZONE' : ' · SAFE FOR NOW') : ''}</small>`, 2600);
