@@ -86,7 +86,7 @@ function clearTrackRecords(id) { const pre = id + '|'; let n = 0;
 
 let state = {
   team: LS.get('team', 'redbull'), driver: LS.get('driver', 1), /* s24a: the default seat is Isack Hadjar's Red Bull (#6) */
-  classic: LS.get('classic', null), classicLast: LS.get('classicLast', 'mp44'), /* s30o: the CLASSIC car he drives in quick races / time trials (null = his 2026 car) */
+  classicGrid: LS.get('classicGrid', false) === true, classic: LS.get('classic', null), classicLast: LS.get('classicLast', 'mp44'), /* s30o: the CLASSIC car he drives in quick races / time trials (null = his 2026 car) */
   track: LS.get('track', 'mc-1929'), tab: 'current',
   mode: LS.get('mode', 'tt'), laps: (() => { const v = LS.get('laps', 2); if (LS.get('laps16', 0)) return v; const m = { 1: 1, 3: 2, 5: 3, 10: 5, 15: 8, 20: 10 }; const n = m[v] || 2; LS.set('laps', n); LS.set('laps16', 1); return n; })(), /* s16: real-size laps (~2× longer): the old lap counts map onto the new options */ ai: LS.get('ai', 0.93),
   auto: LS.get('auto', false), ghost: LS.get('ghostOn', true), ground: LS.get('ground', 'auto'),
@@ -101,7 +101,7 @@ let state = {
 };
 const myTracks = () => LS.get('mytracks', []);
 { const r = (window.F1_RETIRED || []).find(t => t.id === state.track); if (r) { state.track = r.id === 'de-1994' ? 'de-1932' : 'mc-1929'; LS.set('track', state.track); } } /* s30i: a retired track is not pickable; the same venue's layout takes its place */
-const teamById = id => TEAMS.find(t => t.id === id) || TEAMS[0];
+const teamById = id => TEAMS.find(t => t.id === id) || (typeof id === 'string' && id.startsWith('classic:') && classicTeam(classicOf(id.slice(8)))) || TEAMS[0];
 function trackById(id) {
   return TRACKS.find(t => t.id === id) || myTracks().find(t => t.id === id) || (window.Champ && window.Champ.defOf && window.Champ.defOf(id)) || (window.F1_RETIRED || []).find(t => t.id === id) || null; /* s30i: a retired layout (old Hockenheim de-1994) still resolves for old saves */
 }
@@ -203,6 +203,15 @@ function realPow(c, p, inp, dt, vf) { const kmh = Math.max(0, vf) * 3.6, n = p.n
    by era), and h.pk = a fun-factor on the power so the lap times keep the era order (Monza lap 2 on the test autopilot: 50s ~1:40-1:43 ... 2000s ~1:21-1:24, the 2026 car ~1:22).
    The side panel still shows the car's real hp. */
 function classicOf(id) { return id && window.F1C ? window.F1C.byId(id) : null; }
+// Use the historical entrant for presentation/results; modern roster slots still keep drivers and pit boxes distinct.
+const classicTeams = new Map();
+function classicTeam(cl) {
+  if (!cl) return null;
+  if (!classicTeams.has(cl.id)) classicTeams.set(cl.id, { id: 'classic:' + cl.id, name: cl.p.team, c1: cl.c1, c2: cl.c2, c3: '#171717', liv: 'classic', drivers: [cl.drv], codes: [cl.drvShort.slice(0, 3).toUpperCase()] });
+  return classicTeams.get(cl.id);
+}
+function quickClassic(opts = {}) { return !opts.champ && !opts.mp && !opts.mpGuest && !opts.challenge ? classicOf(state.classic) : null; }
+function rosterTeam(c) { return c.gridTeam || c.team; }
 
 // ---------- geometry ----------
 function catmull(pts, step) {
@@ -1776,7 +1785,7 @@ function proQJit(code, key) { let h = 0; const s0 = (code || '') + '|' + (key ||
 function proDrvK(code) { const D = window.F1DB, d = D && D.get(code); return d && d.pace ? 1 + (D.gapOf(d.pace) - 0.0029) : 1; } /* s35e PRO (the player, Dec 5: points "should be Alonso and not Stroll"): the driver counts on top of the car, on the calibrated F1DB.gapOf scale centred on the grid's mean (Verstappen ~ -0.25 %, a 78-rated driver ~ +0.2 %), so teammates are ordered by their own pace, not a coin flip */ /* s34p: a small stable per-car wobble (+-0.2 % of his benchmark) so the field splits around his lap, some faster some slower, and teammates are not tied */
 /* s36a PRO, measured Dec 9: at Monza the benchmark targets sit BELOW the fastest lap the boosted controllers can legally hold (the bisection's worn-set legality walk-down caps boost at ~1.3-1.5, fastest legal lap ~73.2-73.3 with a 72.5 benchmark), so a target-side offset there changes nothing - delivered Monza laps keep a ~+0.5 s delivery margin over that floor. Moving Monza closer to his lap would need the boosted controllers re-tuned for high grip, a separate stage. Spa/Bahrain-style tracks price and deliver on target. */
 function proQBenchApply(G, T, mainQuali = false) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
-  const B = proQBench(G); if (!B || !G.cars) return;
+  const B = proQBench(G); if (!B || !G.cars || G.classicGrid) return;
   const anchor = B * 0.998, jk = proQBenchKey(G);
   G.cars.forEach(c => { if (!c.isAI || c.qPot == null || !c.qH) return;
     const sg = proStarGap(c.code, c.team.id, jk); const gap = Math.min(sg != null ? B * sg : (PRO_REAL_Q[c.team.id] != null ? B * PRO_REAL_Q[c.team.id] : c.qGap * 0.4), B * 0.045); /* s35g: a starred midfield car takes its star gap instead of its team's real 2026 gap */ /* s35f (the player, Dec 5: 'no just like irl'): Pro QUALIFYING gaps per team from the real 2026 season (pitwall.info team-pace, share of the fastest team's lap), following his benchmark; s34p fallback when a team has no real figure. s34p /* s34p (the player, Dec 4: "some faster some slower, even the slower cars shouldn't be 10 seconds slower than me"): the tier gaps compress toward his benchmark (x0.4, capped at 4.5 % of his lap) instead of following him at full distance */
@@ -1795,7 +1804,20 @@ const HARD_RACE = 0.998; /* s30f: on Hard the race pace is another 0.3 % quicker
 function gapK(ref) { return clamp(Math.pow(75 / Math.max(30, ref || 75), 0.65), 0.78, 1.12); } // s23e1: the field spread in seconds grows less than the lap: Austria/Monaco at the low end, Spa/Jeddah at the high end
 function paceFix(def) { const id = def && def.id; return PACE_FIX[id] != null ? PACE_FIX[id] : PACE_FIX_DEF; } // s16: kept as the same share of the lap (1.7 s on the old ~48 s laps = 3.5 %), so real-length laps keep the same feel
 const PRO_R_TRIM = 1.009; /* s33q: the humanized reference on fresh mediums vs softs, measured per track on the 7-track suite (1.0061-1.0099, mean 1.0087). Wear, traffic and dirty air then slow everyone, him included, through the same grip model */
+function calibrateClassicGrid(G, T) {
+  const dk = DIFF[state.diff] ? state.diff : 'medium';
+  G.diff = dk; G.racePace = null; AIP = dk === 'pro' ? AIP_PRO : null; TY_LIN = dk === 'pro' ? 0.18 : 0.05;
+  // Spec cars all use the player's physical setup. Difficulty and form change the driver, not the car.
+  const p = G.params, prof = aiProfile(T, p), pace = { easy: 0.87, medium: 0.92, hard: 0.95, pro: 0.97 }[dk];
+  const ref = simLap(T, p, pace) || (T.len || T.N * T.step) / 41;
+  G.refLap = ref;
+  G.cars.forEach(c => { if (!c.isAI) return;
+    const f = proDrvK(c.code) - 1 + 0.009 * proQJit2(c.code, proQBenchKey(G) + '|spec');
+    c.prof = prof; c.skill = pace - f; c.target = ref * (1 + f); c.aggr = AGGR[dk];
+  });
+}
 function calibrateField(G, T, mainQuali = false) {
+  if (G.classicGrid) return calibrateClassicGrid(G, T);
   if (state.diff === 'pro' && G.session === 'quali' && calibrateProQ(G, T, mainQuali)) return;
   const dk = DIFF[state.diff] ? state.diff : 'medium', R = trackRef(T);
   let proR = false, hBase = null, ref = R.ref * humanK(T.def) * paceFix(T.def) * DIFF_Q[dk] * (dk === 'hard' && G.session === 'quali' ? HARD_Q : 1) * (dk === 'pro' && G.session === 'quali' ? 0.968 : 1) * ((dk === 'hard' || dk === 'pro') && G.session === 'race' ? HARD_RACE : 1);
@@ -2729,9 +2751,11 @@ function renderTracks() {
 }
 function trackFooter() {
   const tr = trackById(state.track), tm = teamById(state.team);
-  $('#startSel').innerHTML = `<b>${esc(myName(tm))}</b> · ${esc(tm.name)}<br>${tr ? trackFlagHTML(tr) + ' ' + esc(trackFull(tr)) : 'Pick a track'}${tr && featureList(tr).length ? '<div class="featline">⛰️ ' + esc(featureList(tr).join(' · ')) + '</div>' : ''}${tr && state.mode !== 'champ' ? '<div class="wxline">' + wxLine(tr) + '</div>' : ''}`; { const ws = $('#wxSel'); if (ws) ws.value = state.weather || 'auto'; } { const ts = $('#todSel'); if (ts) { ts.value = state.tod || 'auto'; const rn = tr && TOD[tr.id]; ts.options[0].textContent = 'Time: Real (' + (rn || (tr && tr.cust && tr.cust.tod === 'night') ? (tr.id === 'ae-2009' ? 'Sunset→Night' : 'Night') : 'Day') + ')'; } } /* s24c */
+  const cl = state.mode === 'champ' ? null : quickClassic(), grid = $('#classicGridSel');
+  $('#startSel').innerHTML = `<b>${esc(cl ? cl.p.name : myName(tm))}</b> · ${esc(cl ? cl.p.team : tm.name)}<br>${tr ? trackFlagHTML(tr) + ' ' + esc(trackFull(tr)) : 'Pick a track'}${tr && featureList(tr).length ? '<div class="featline">⛰️ ' + esc(featureList(tr).join(' · ')) + '</div>' : ''}${tr && state.mode !== 'champ' ? '<div class="wxline">' + wxLine(tr) + '</div>' : ''}`; { const ws = $('#wxSel'); if (ws) ws.value = state.weather || 'auto'; } { const ts = $('#todSel'); if (ts) { ts.value = state.tod || 'auto'; const rn = tr && TOD[tr.id]; ts.options[0].textContent = 'Time: Real (' + (rn || (tr && tr.cust && tr.cust.tod === 'night') ? (tr.id === 'ae-2009' ? 'Sunset→Night' : 'Night') : 'Day') + ')'; } } /* s24c */
   $('#modeSel').value = state.mode; $('#lapsSel').value = String(state.laps); { const o = $('#lapsSel option[value="99"]'); if (o) o.textContent = lapsLabel(LAPS_FULL, tr); } /* s25d */ $('#aiSel').value = state.diff; $('#gridSel').value = state.gridPos; $('#crashSel').value = state.crashes ? '1' : '0';
   const rc = state.mode === 'race' || state.mode === 'sprint'; ['#lapsSel', '#aiSel', '#gridSel', '#crashSel'].forEach(s => $(s).style.display = rc && !(s === '#gridSel' && state.mode === 'sprint') ? '' : 'none'); /* s24c: sprint mode = sprint quali + sprint */
+  grid.style.display = cl && rc ? '' : 'none'; grid.value = state.classicGrid ? 'classic' : 'modern';
   $('#goBtn').textContent = state.mode === 'champ' ? 'SET UP' : 'GO';
   /* s28h: the settings summary on the side panel, and the race rules for this mode */
   { const st = $('#tsSumT'); if (st) { const parts = [...document.querySelectorAll('#tsSet .modes select')].filter(s => s.style.display !== 'none' && s.selectedOptions[0]).map(s => s.selectedOptions[0].textContent.replace(/^(AI|Start|Weather|Time|Crashes): /, m => ({ 'AI: ': 'AI ', 'Start: ': 'Start ', 'Crashes: ': 'Crashes ', 'Weather: ': '🌦 ', 'Time: ': '🕑 ' })[m] || '')); st.textContent = state.mode === 'champ' ? 'Season setup on the next screen' : parts.join(' · '); const sb = $('#tsSum'); if (sb) sb.classList.toggle('off', state.mode === 'champ'); } }
@@ -2746,6 +2770,7 @@ document.querySelectorAll('#trackTabs button').forEach(b => b.addEventListener('
 $('#modeSel').addEventListener('change', e => { state.mode = e.target.value; LS.set('mode', state.mode); renderTracks(); });
 $('#lapsSel').addEventListener('change', e => { state.laps = +e.target.value; LS.set('laps', state.laps); });
 $('#aiSel').addEventListener('change', e => { state.diff = e.target.value; LS.set('diff', state.diff); const ch = state.mode === 'champ' ? LS.get('champ', null) : null; if (ch && !ch.over) { ch.diff = state.diff; LS.set('champ', ch); } if (window.Champ) window.Champ.homeButton(); }); // the running championship uses the difficulty he picks here
+$('#classicGridSel').addEventListener('change', e => { state.classicGrid = e.target.value === 'classic'; LS.set('classicGrid', state.classicGrid); });
 $('#gridSel').addEventListener('change', e => { state.gridPos = e.target.value; LS.set('gridPos', state.gridPos); });
 $('#crashSel').addEventListener('change', e => { state.crashes = e.target.value === '1'; LS.set('crashes', state.crashes); });
 { const ts = $('#todSel'); if (ts) ts.addEventListener('change', e => { state.tod = e.target.value; LS.set('tod', state.tod); renderTracks(); }); } /* s24c: Day / Night for any track */
@@ -2923,21 +2948,30 @@ const Game = {
     this.params = carParams(team);
     const T = this.T;
     this.careerCar = !!(opts.champ && opts.champ.career); if (this.careerCar) { try { this.params = careerParams(team, T); const fx = formCtxOf(opts.champ); if (fx) { const m = clamp(clamp(formWalk('__ME', fx.seed, fx.round), -0.006, 0.006) + careerSwing('__ME', team.id, fx.seed, fx.round) - (CF_FORM && CF_FORM.ME || 0) - (CF_TECH && CF_TECH[team.id] || 0), -0.025, 0.025) + CF_ME, k = Math.pow(1 + m, -1 / CAREER_LAPEXP); /* s33s: his career pace modifier clamps at the same +-2.5% the AI get; component wear (CF_ME) stays outside the clamp, wear should hurt in full */ /* s33a: + worn components */ /* s32z: + his team's weekend form, his own result-form and the team's upgrades, so a good or bad team weekend is real for him too */ this.params = { vmax: this.params.vmax * k, acc: this.params.acc * k, grip: this.params.grip * k }; this._formK = m; } /* s31f: the car itself a touch stronger / weaker with his form weekend (same walk the sims use), ~0.6 % of lap time at most */ } catch (e) { console.warn('careerParams', e); } } /* s25d */
-    /* s30o: a CLASSIC car in a quick race / time trial / quick qualifying (never in a championship, career, live room or ghost challenge): its own real-stats car in his seat; the AI keep their cars */
-    this.classic = !opts.champ && !opts.mp && !opts.challenge ? classicOf(state.classic) : null; if (this.classic) { try { this.params = classicParams(this.classic, def.id); } catch (e) { console.warn('classic', e); this.classic = null; } }
+    /* Classic cars stay in solo Quick Race / Time Trial. A spec grid shares the selected car, not the player's controls. */
+    this.classic = quickClassic(opts); if (this.classic) { try { this.params = classicParams(this.classic, def.id); } catch (e) { console.warn('classic', e); this.classic = null; } }
     try { if (window.Sfx && window.Sfx.setCar) window.Sfx.setCar(this.classic); } catch (e) {} { const rc = $('#race'); if (rc) { rc.classList.toggle('clsc', !!this.classic); rc.classList.toggle('rl13', !!(this.classic && this.classic.ph && (this.classic.ph.kers || this.classic.ph.drs))); } this._rlK = null; } /* s30o: no 2026 battery / SM / Overtake chips for a classic car */
     this.session = opts.session || (state.mode === 'race' ? 'race' : 'tt'); // tt | race | quali
     { this.todKey = opts.sessKey || (this.session === 'race' ? 'race' : 'q'); const td = todFor(def, this.todKey, opts.tod); this.todA = td.a; this.todB = td.b; this.nightK = td.a; this.nightOn = Math.max(td.a, td.b) >= 0.3; } /* s24c */
     this.champ = opts.champ || null; this.tlSlow = null; this.debris = []; this.debrisN = 0; this.debrisCool = 0; this.debrisId = 0; if (this.session !== 'quali') this.evo = 1; // quali track evolution does not carry into the race grip
     const gridBack = Math.round(14 / T.step);
     const isRace = this.session === 'race', isQ = this.session === 'quali';
+    this.classicGrid = !!(this.classic && state.classicGrid && (isRace || (isQ && opts.qField && !opts.fp)));
     this.player = makeCar(team, team.drivers[state.driver], this.params, T, -gridBack, 0);
     this.player.code = team.codes[state.driver]; this.player.assist = state.steerAssist;
     this.player.num = null;
     if (me) { this.player.driver = me.name; this.player.code = me.code || me.name.slice(0, 3).toUpperCase(); this.player.num = +me.num || null; this.player.helmet = me.helmet; this.player.isMe = true; }
     this.player.realCode = team.codes[state.driver];
-    if (this.classic) { const cl = this.classic, P = this.player; P.classic = cl; if (!me) { P.driver = cl.drv; P.code = cl.drvShort.slice(0, 3).toUpperCase(); P.num = cl.num || null; } } /* s30o */
+    if (this.classic) { const cl = this.classic, P = this.player; P.classic = cl; P.gridTeam = team; P.team = this.team = classicTeam(cl); if (!me) { P.driver = cl.drv; P.code = cl.drvShort.slice(0, 3).toUpperCase(); P.num = cl.num || null; } } /* s30o */
     this.cars = [this.player];
+    const classicAI = (c, d) => {
+      if (!this.classicGrid) return;
+      // Use the same entry number from qualifying to the race. Don't duplicate the player's number.
+      const rank = TEAMS.indexOf(c.team) * 2 + d.di;
+      const n = 21 + rank + (this.player.num >= 21 && 21 + rank >= this.player.num ? 1 : 0);
+      c.gridTeam = c.team; c.team = classicTeam(this.classic); c.p = this.params; c.num = n;
+      c.classic = { ...this.classic, num: n, drvShort: c.driver.split(' ').pop() };
+    };
     this.ai = null; this.field = null;
     if (isRace) {
       if (!opts.grid) newWeekend(def);
@@ -2951,7 +2985,7 @@ const Game = {
         const idx = Math.round(-gridBack - k * rowGap), side = k % 2 ? 1 : -1;
         if (d.player) { const c = this.player; const q = makeCar(team, c.driver, c.p, T, idx, side * lat); Object.assign(c, { x: q.x, y: q.y, h: q.h, idx: q.idx, prog: q.prog }); c.gridPos = k + 1; c.plS = pk >= 0 ? { k: pk } : null; return; }
         const tm = teamById(d.team), ap = carParams(tm), car = makeCar(tm, tm.drivers[d.di], ap, T, idx, side * lat);
-        car.code = tm.codes[d.di]; car.isAI = true; car.assist = true; car.prof = speedProfile(T.R, ap, true); car.lane = 0; car.gridPos = k + 1; car.skill = 0.95; car.plS = pk >= 0 ? { k: pk } : null;
+        car.code = tm.codes[d.di]; car.isAI = true; car.assist = true; car.prof = speedProfile(T.R, ap, true); car.lane = 0; car.gridPos = k + 1; car.skill = 0.95; if (this.classicGrid) car.di = d.di; classicAI(car, d); car.plS = pk >= 0 ? { k: pk } : null;
         this.cars.push(car);
       });
       this.ai = this.cars[1] || null;
@@ -2961,7 +2995,7 @@ const Game = {
     }
     if (isQ && opts.qField) { // qualifying: every car still in the session starts in its garage
       opts.qField.forEach(d => { if (d.player) return; const tm = teamById(d.team), ap = carParams(tm), car = makeCar(tm, tm.drivers[d.di], ap, T, 0, 0);
-        car.code = tm.codes[d.di]; car.di = d.di; car.isAI = true; car.assist = true; car.prof = speedProfile(T.R, ap, true); car.lane = 0; car.skill = 0.95; this.cars.push(car); });
+        car.code = tm.codes[d.di]; car.di = d.di; car.isAI = true; car.assist = true; car.prof = speedProfile(T.R, ap, true); car.lane = 0; car.skill = 0.95; classicAI(car, d); this.cars.push(car); });
       if (!opts.qField.some(d => d.player)) this.player.spectator = true;
       newQSession(T.def); this.proWet = proWetAt(this.def, this.session, opts); calibrateField(this, T, !opts.fp && !opts.sq && !this.mp && !this.mpGuest); // s15: a fresh quali-lap swing for this session
     }
@@ -3391,7 +3425,7 @@ const Game = {
     let r = Math.random() * Object.values(wt).reduce((s, x) => s + x, 0); for (const a in wt) { r -= wt[a]; if (r <= 0) return a; } return 'M'; },
   proPlan(c, L) { const two = this.needTwo(), wf = proTyreK(c), sh = this.stShapes({ comp: c.tyre.c, L, w0: c.tyre.wear || 0, wf, two, used: c.used || [c.tyre.c] }); if (!sh.length) return false;
     const tb = sh[0].t, ag = this.stAggr(c.team), tau = 2.5 + 2 * ag; const cand = sh.filter(p => p.t - tb < 5 + 3 * ag && p.stops.length); if (!cand.length) { c.pitLap = 0; c.nextTyre = null; c.plan = null; return true; } /* s34v: only plans genuinely close to the best (a deliberate extra stop cost P3->P11 in a 14-lap race) */
-    const mate = this.cars.find(o => o !== c && o.isAI && o.team === c.team && o.plan);
+    const mate = this.cars.find(o => o !== c && o.isAI && rosterTeam(o) === rosterTeam(c) && o.plan);
     let w = cand.map(p => Math.exp(-(p.t - tb) / tau) * (p.stops.length === 2 ? 0.5 + 0.8 * ag : 1) * (mate && mate.plan.stops.length === p.stops.length ? 0.6 : 1)); /* s34v: attacking still leans 2-stop, less blindly */ /* s30w: an attacking strategist this weekend leans to 2 stops; teammates often split */
     let r = Math.random() * w.reduce((s, x) => s + x, 0), pick = cand[0]; for (let k = 0; k < cand.length; k++) { r -= w[k]; if (r <= 0) { pick = cand[k]; break; } }
     if (mate && mate.plan && mate.plan.n === pick.stops.length && Math.random() < 0.2) { const alt = cand.find(p => p.stops.length !== pick.stops.length) || sh.find(p => p.stops.length && p.stops.length !== pick.stops.length && p.t - tb < 8); if (alt) pick = alt; } /* split the team's two cars now and then (s34v: rarer, and only a genuinely close alternative) */
@@ -3431,7 +3465,7 @@ const Game = {
     if (!sc) this._stScOn = false;
     for (const c of act) { if (!c.isAI || !c.tyre) continue;
       /* a car that just went into the pit lane: the car just ahead covers the undercut next time by */
-      if (c.pitS && !c._stPinS) { c._stPinS = true; if (!sc && c.lap >= 1 && c.lap <= L - 3) for (const y of act) { if (y === c || !y.isAI || y.pitS || y.team === c.team || y.retireIn) continue; const g = this.stGap(c, y); if (g <= 0 || g > 2.6) continue;
+      if (c.pitS && !c._stPinS) { c._stPinS = true; if (!sc && c.lap >= 1 && c.lap <= L - 3) for (const y of act) { if (y === c || !y.isAI || y.pitS || rosterTeam(y) === rosterTeam(c) || y.retireIn) continue; const g = this.stGap(c, y); if (g <= 0 || g > 2.6) continue;
           const owes = y.pitLap && !y.pitDone, near = owes && y.pitLap - y.lap <= 6, old = (y.tyre.wear || 0) > 0.3; if (!(near && old) || y.lap > L - 3) continue;
           if (Math.random() < 0.7) { y.pitLap = y.lap; y.pitDone = false; this.stEv('cover', y, { vs: c.code, gap: +g.toFixed(1), wear: +(y.tyre.wear || 0).toFixed(2) }); }
           else if ((y.tyre.wear || 0) < 0.55 && y.pitLap > y.lap) { y.pitLap = Math.min(L - 2, y.pitLap + 2); this.stEv('extend', y, { vs: c.code, gap: +g.toFixed(1), wear: +(y.tyre.wear || 0).toFixed(2) }); } } }
@@ -3445,7 +3479,7 @@ const Game = {
       if (c.pitLap === c.lap && !c._stTr && c.lap < L - 3) { const back = act.filter(o => o !== c && !o.pitS && this.stGap(o, c) > 0).map(o => this.stGap(o, c) - m.loss);
         if (back.some(x => Math.abs(x) < 0.8) && (c.tyre.wear || 0) < 0.78) { c._stTr = 1; c.pitLap = c.lap + 1; this.stEv('traffic', c, {}); } }
       /* teammate boxing this lap (no SC): one lap later */
-      const mate = act.find(o => o !== c && o.team === c.team && o.isAI && o.pitLap === c.lap && !o.pitDone && o.pitS); if (mate && c.pitLap === c.lap && c.lap < L - 3 && (c.tyre.wear || 0) < 0.8) { c.pitLap = c.lap + 1; }
+      const mate = act.find(o => o !== c && rosterTeam(o) === rosterTeam(c) && o.isAI && o.pitLap === c.lap && !o.pitDone && o.pitS); if (mate && c.pitLap === c.lap && c.lap < L - 3 && (c.tyre.wear || 0) < 0.8) { c.pitLap = c.lap + 1; }
       /* plan B: the tyre is going off faster than the plan (it will hit the cliff before the stop) */
       if (c.pitLap > c.lap) { const r = m.w[c.tyre.c] * proTyreK(c), wAt = (c.tyre.wear || 0) + r * (c.pitLap - c.lap); if (wAt > 0.93) { const nl = Math.max(c.lap, c.lap + Math.floor((0.9 - (c.tyre.wear || 0)) / Math.max(1e-3, r))); if (nl < c.pitLap) { c.pitLap = nl; this.stEv('planB', c, { wear: +(c.tyre.wear || 0).toFixed(2) }); } } }
     } },
@@ -3598,7 +3632,7 @@ const Game = {
           let cm = false; if (d >= PIT.E0 && d < PIT.E0 + 28 && lat > HW + 0.8 && !this.pitReq) { c._pitOut = (c._pitOut || 0) + dt; cm = c._pitOut >= 0.3 && lat > HW + 3.0 && ((Math.cos(c.h) * -T.TY[c.idx] + Math.sin(c.h) * T.TX[c.idx]) * this.pitSide) > 0.3; } else if (!(d >= PIT.E0 && d < PIT.E0 + 28)) c._pitOut = 0; else if (lat < HW) c._pitOut = 0; /* s34q (the player, Canada: braking late or flat out at the last turn and ending in the pits): a wide run over the edge at the entry is not a decision to pit. He enters only once he stays beyond the edge for 0.3 s, at least 3 m out and still heading towards the lane */
           go = ((this.pitReq || rfBack(this)) && d >= PIT.E0 - 1 && d < PIT.E0 + 10) || cm; } /* s25b: under a red flag he drives himself to the entry; the lane is automatic */ // pressed PIT (any time on the lap, it waits for the entry), or simply drove into the entry
         else go = this.session === 'quali' ? (!!c.qWantIn || !!(this.q && this.q.red)) && inWin : (c.retireIn || c.dmgStop || c.punct || (c.pitLap && c.lap === c.pitLap && !c.pitDone && !c.failing) || (this.red && this.red.st === 'in')) && inWin; /* s33w */
-        if (go) { c.pitS = 'in'; c.pitServed = false; c.pitChecked = false; c.dsQ = 0; c.pqT = null; c.pitMan = false; c.pitManOff = false; c.dsMsg = 0; c.box = boxIdx(c.team); c.nextTyre = c.nextTyre || (c.isAI ? this.aiNext(c, L - c.lap) : this.suggestTyre());
+        if (go) { c.pitS = 'in'; c.pitServed = false; c.pitChecked = false; c.dsQ = 0; c.pqT = null; c.pitMan = false; c.pitManOff = false; c.dsMsg = 0; c.box = boxIdx(rosterTeam(c)); c.nextTyre = c.nextTyre || (c.isAI ? this.aiNext(c, L - c.lap) : this.suggestTyre());
           if (c.isAI && this.wx && this.session === 'race' && (this.wx.w > 0.02 || this.wx.r > 0 || wxCat(c.nextTyre) !== 'D')) { const b = this.wxIdeal(c, L); if (wxCat(b) !== wxCat(c.nextTyre) || (wxCat(b) !== 'D' && b !== c.nextTyre)) c.nextTyre = b; } // s11: whatever the reason for the stop, fit the tyre for the conditions (s31d5: the same call as on track; a planned slick that fits stays)
           if (this.session === 'quali') { c.qMode = 'in'; c.qLapOK = false; if (c === P) { this.pitReq = false; this.pitBtnLbl(); this.banner('PIT LANE<small>BACK TO THE GARAGE</small>', 1400); } continue; }
           if (c === P) { this.pitReq = false; this.pitBtnLbl(); this.pickK = null; this.pitPick(true); this.banner(this.red ? 'PIT LANE<small>RED FLAG · QUEUE IN THE FAST LANE · PICK YOUR TYRES</small>' : 'AUTO PIT<small>THE CAR DRIVES ITSELF TO YOUR BOX</small>', this.red ? 2200 : 1100); } }
@@ -4072,7 +4106,7 @@ const Game = {
     this.banner(`${this.qLbl()} · ${fmtClock(len)}<small>${fp ? 'free practice · run as much as you want · pick any tyre' : (round < 3 ? 'bottom 6 are knocked out' : 'top-10 shootout for ' + (sq ? 'sprint pole' : 'pole')) + (sq ? ' · ' + (round < 3 ? 'new mediums' : 'new softs') : '')} · tap GO OUT</small>`, 2800);
     if (window.Radio) setTimeout(() => { if (this.q && this.q.on && this.q.round === round) window.Radio.event('qStart', { round }); }, 1200);
   },
-  parkSpot(c) { const T = this.T, N = T.N, b = boxIdx(c.team), i = (Math.round(b + ((c.di || 0) === 0 ? -1.75 : 1.75)) + N) % N, sg = this.pitSide, GD = PIT.GD || 10, deep = GD >= 6, o = sg * (HALF_W + (PIT.F || 17) + (deep ? Math.min(4.2, GD * 0.5) : 1.0)); /* s28n: inside the garage of THIS track's pit (was HALF_W + 21.2 everywhere = in Monaco's fast lane); the same spot as before on a standard pit (17 + 4.2); a shallow garage (Monaco: the pool road is right behind it) holds the car side-on just inside the door, so it never shows behind the garages from the pool road */
+  parkSpot(c) { const T = this.T, N = T.N, b = boxIdx(rosterTeam(c)), i = (Math.round(b + ((c.di || 0) === 0 ? -1.75 : 1.75)) + N) % N, sg = this.pitSide, GD = PIT.GD || 10, deep = GD >= 6, o = sg * (HALF_W + (PIT.F || 17) + (deep ? Math.min(4.2, GD * 0.5) : 1.0)); /* s28n: inside the garage of THIS track's pit (was HALF_W + 21.2 everywhere = in Monaco's fast lane); the same spot as before on a standard pit (17 + 4.2); a shallow garage (Monaco: the pool road is right behind it) holds the car side-on just inside the door, so it never shows behind the garages from the pool road */
     return { i, x: T.X[i] - T.TY[i] * o, y: T.Y[i] + T.TX[i] * o, h: deep ? Math.atan2(-T.TX[i] * sg, T.TY[i] * sg) : Math.atan2(T.TY[i], T.TX[i]) }; },
   toGarage(c, quiet) {
     const s = this.parkSpot(c); Object.assign(c, { garage: true, cleared: true, pitS: null, qMode: 'garage', qWantIn: false, qLapOK: false, idx: s.i, x: s.x, y: s.y, h: s.h, vx: 0, vy: 0, speed: 0, steer: 0, lapStart: null, invalid: false, blue: false });
@@ -4080,7 +4114,7 @@ const Game = {
     if (c === this.player) { if (this.session === 'quali') this.qFixDmg(c); /* s30m */ this.pitReq = false; this.pitBtnLbl(); if (!quiet) this.banner('IN THE GARAGE', 1000); this.qPanel(true); }
   },
   goOut(c, push, tyre) {
-    const T = this.T, N = T.N, b = boxIdx(c.team), i = (b + N) % N, o = this.pitSide * (HALF_W + PIT.box), h = Math.atan2(T.TY[i], T.TX[i]);
+    const T = this.T, N = T.N, b = boxIdx(rosterTeam(c)), i = (b + N) % N, o = this.pitSide * (HALF_W + PIT.box), h = Math.atan2(T.TY[i], T.TX[i]);
     Object.assign(c, { garage: false, cleared: false, x: T.X[i] - T.TY[i] * o, y: T.Y[i] + T.TX[i] * o, h, vx: Math.cos(h) * 2, vy: Math.sin(h) * 2, speed: 2, steer: 0, idx: i, prog: -((N - i) % N), lapStart: null, lap: 0, sector: 0, splits: [], invalid: false,
       pitS: 'out', pitServed: true, box: b, qMode: 'out', qWantIn: false, qPrep: false, qExtra: false, qWasBad: false, qMistBig: false, qLapOK: false, qPushLeft: push || 1, pitStuck: 0, holdT: 0, pitOutT: null, relT: this.time });
     if (c.isAI && (c.wingDmg || c.vd || (c.dm && (c.dm.pun || c.dm.sus > 0)))) { c.wingDmg = false; c.wingK = 1; if (c.dm) { c.dm.pun = null; c.dm.sus = 0; c.dm.susW = 0; } c.vd = null; dmFx(c); } /* s31d7: the crew repaired his car in the garage */
@@ -4089,7 +4123,7 @@ const Game = {
     { const tf = this.ts && window.TS.goOut(this, c, c.isAI ? tyre : null); c.tyre = tf || { c: tyre || (c.tyre && c.tyre.c) || 'S', wear: 0 }; } /* s28c: a set from the weekend's allocation (new or used, it keeps its wear) */ c.gripK = gripOf(c.tyre) * (this.evo || 1); c.lane = 0;
     if (c === this.player) { this.qPanel(false); this.ff = 1; this.banner('OUT LAP<small>warm the tyres · your timed lap starts at the line</small>', 1800); }
   },
-  boxClear(c) { const T = this.T, N = T.N, b = boxIdx(c.team), i = (b + N) % N, o = this.pitSide * (HALF_W + PIT.box), x = T.X[i] - T.TY[i] * o, y = T.Y[i] + T.TX[i] * o;
+  boxClear(c) { const T = this.T, N = T.N, b = boxIdx(rosterTeam(c)), i = (b + N) % N, o = this.pitSide * (HALF_W + PIT.box), x = T.X[i] - T.TY[i] * o, y = T.Y[i] + T.TX[i] * o;
     return !this.cars.some(o2 => o2 !== c && !o2.garage && Math.hypot(o2.x - x, o2.y - y) < 16); },
   qLapStart(c) {
     const q = this.q, P = this.player; if (!q || c.garage) return;
@@ -4740,7 +4774,7 @@ const Game = {
     if (!L.length || !this.pitOn) { L.forEach(c => { c.plS = null; }); this.plq = null; return; }
     const sp = 9 / st, qd = PIT.X0 - 3;
     L.forEach((c, k) => { const sd = Math.max(PIT.E1 + 4, qd - k * sp), p = this.scLane(sd, 0);
-      Object.assign(c, { x: p.x, y: p.y, h: p.h, idx: p.i, vx: 0, vy: 0, speed: 0, steer: 0, lap: 0, lapStart: null, pitS: 'out', pitServed: true, plH: true, box: boxIdx(c.team), pitStuck: 0, holdT: 0, mergeW: 0, pitOutT: null, pitMan: false, pitManOff: false, lane: 0 });
+      Object.assign(c, { x: p.x, y: p.y, h: p.h, idx: p.i, vx: 0, vy: 0, speed: 0, steer: 0, lap: 0, lapStart: null, pitS: 'out', pitServed: true, plH: true, box: boxIdx(rosterTeam(c)), pitStuck: 0, holdT: 0, mergeW: 0, pitOutT: null, pitMan: false, pitManOff: false, lane: 0 });
       c.prog = sd - N; c.plS.sd = sd; }); },
   plTick(dt) { const Q = this.plq; if (!Q || this.session !== 'race') return; const P = this.player, T = this.T, N = T.N;
     if (!this.plSaid && P.plS && P.plH && this.phase !== 'grid' && !P.dnf) { this.plSaid = true; if (window.Radio) try { window.Radio.say('No time in quali, so we\'re starting from the pit lane. Wait for the green light at the end of the pit lane.', { force: true }); } catch (e) {} }
@@ -5367,7 +5401,7 @@ const Game = {
       if (!this.cut || !this.cut.pf || this.cut.c !== f) this.cut = { c: f, t0: this.cut && this.cut.pf ? this.cut.t0 : this.time, dur: 1e9, cam: 'tv', pos: CD.cam, pf: 1 }; }
     const tv = CD.tv ? this.time - CD.tv : 0; if (inP >= need && CD.allT == null) CD.allT = this.time; if ((CD.tv && inP >= need && tv > 5.5 && this.time - CD.allT > 6.5) || tv > 50 || pk > 140) this.cdEnd(); }, /* s30d: the three side by side stay on screen 6.5 s */
   cdBox(c) { const T = this.T, CD = this.cd, k = c.cdRank || 99; if (k <= 3 && CD && CD.pf && CD.pfK !== 'n' && CD.pfK !== 's') return CD.pf[k - 1];
-    const b = Math.round(boxIdx(c.team)), o = Math.max(2, Math.round(6 / (T.step || 2))), mate = this.cars.some(x => x !== c && x.team === c.team && x.cd && (x.cdLane || x.cdPark) && x.cdBoxV === b - o); return b + (mate ? o : -o); },
+    const b = Math.round(boxIdx(rosterTeam(c))), o = Math.max(2, Math.round(6 / (T.step || 2))), mate = this.cars.some(x => x !== c && rosterTeam(x) === rosterTeam(c) && x.cd && (x.cdLane || x.cdPark) && x.cdBoxV === b - o); return b + (mate ? o : -o); },
   cdLaneIn(c) { c.cdLane = true; c.pitS = 'in'; c.pitServed = false; c.pitChecked = false; c.dsQ = 0; c.pqT = null; c.pitMan = false; c.pitManOff = false; c.dsMsg = 0; c.box = c.cdBoxV = this.cdBox(c);
     const K = this.cd && this.cd.pfK; c.cdSpot = (c.cdRank || 99) <= 3 && this.cd && this.cd.pf && (K === 'x' || K === 'f') ? K : ''; },
   cdSnap(c) { const T = this.T, N = T.N, i = ((Math.round(c.box) % N) + N) % N, sd = this.pitSide || 1; let x = null, y, h;
@@ -6576,6 +6610,6 @@ if (state.cam !== 'top') { const go = () => load3D(); if ('requestIdleCallback' 
 // expose for tests
 { const nb = $('#bnat'); if (nb) { const lbl = () => { nb.innerHTML = Builder.nat && FL() ? FL().img(Builder.nat) + ' ' + esc(Builder.nat) : '🏁 Country'; };
   nb.addEventListener('click', () => pickCountry(Builder.nat || '', c => { Builder.nat = c; lbl(); })); Builder.natLbl = lbl; } }
-window.F1D = { aiProfile, proRacecraft, proQTrial, /* s33q: aiProfile exported for the race-margin proof harness */ proQReference, proQProfile, PRO_Q_CTRL, PRO_Q_HGRIP, PRO_Q_HCTRL, proQHuman, classicParams, classicOf, CL_K, /* s30o */ classicGroups, contOf, /* s30j */ rlProf, TRACK_REV, FLAT_X, flatX, sampleF, gnd, gndOff, gndCands, /* s29s */ /* s29r: test hooks */ trackTurns, /* s28r: the stats rules count the turns of his own tracks */ clearTrackRecords, Ed, MapB, edNear, edPath, edCpsFrom, customPit, edCrossings, setBMode, BUILD_R, tyreLife, wearKFor, wxWear, tyCls, WEAR_CLIFF, ttStep, TTW, TTK, ttStart, ttAvg, ttAmb, ttGrip, applyGrid, gridNow, gridSig, REAL_TEAMS, DRV_GAP, STW_NUM, TEAM_TRAIT, realSeatOf, DRYL, LKC, lockGo, gapK, get DIFF_Q() { return DIFF_Q; }, DMK, DMG_SENS, WNAME, dmNew, dmFx, makeCar, puddlesOf, turnNumbers, setPaceFix: o => { PACE_FIX = o || {}; }, paceFix, MECH, MECH_CHANCE, mechSchedule, mechRoll, mechDebug, failNow: t => Game.mechStart(t || 'engine'), lanePt, laneFree, surfZ, hTer, laneZd, carLaneZ, relaxTight, TRACK_RMIN, setSetup: o => { SETUP = Object.assign({ g: 1, v: 1 }, o); }, setupFor, TRACK_SETUP, refCache, humanK, get HARD_QUICKER() { return HARD_QUICKER; }, setHW: v => { HALF_W = v; }, setL1: o => { if (o.br != null) L1_BR = o.br; if (o.marg != null) L1_MARG = o.marg; if (o.gap != null) L1_GAP = o.gap; }, STS, widthFor, stepCar, nearest, gripAt, brkAt, dragK, KMH, hAt, heAt, simLap, aiCar, factorFor, cleanLap, get SETUP() { return SETUP; }, FEATURES, featureList, pickCountry, trackTitle, trackFull, trackFlagHTML, trackNatOf, flagImg, carNat, keyNat, playerNat, myTracks, get TL_LIMIT() { return TL_LIMIT; }, wxLine, wxWeekend, wxGrip, wxBest, get WXW() { return WXW; }, sidxOf: sidx, gripOf, newWeekend, formWalk, formCtxOf, setFormCtx, setCareerPace, careerSwing, wonderOf, paceGap, trackType, CAR_GAP, RELIAB, TLW, STW, DNF, TOD, TOD_NAME, todFor, todReal, trackTempFor, FP_LEN, SPRINT_ROUNDS, SPRINT_PTS, sprintLaps, careerParams, LAPS_FULL, LAP_OPTS, REAL_LAPS, fullLaps, lapsFor, lapsLabel, lapOptsHTML, lenInc, lenLapK, loadPodium, PIT, PIT_TRACK, pitLat, pitHalf, setupPit, TRACK_FIX, boxIdx, TYRE, racingLine, cleanLap, myName, renderHome, trackById, TRACKS, Game, load3D, get HALF_W() { return HALF_W; }, groundFor, simLap, trackRef, calibrateField, aiInput2, smZonesOf, PU, carParams, teamById, allDrivers, ratingGap, LS, fmt, esc, buildGrid, DIFF, setRefK: k => { REF_K = k; }, Builder, MapB, setBMode, state, TEAMS, show, buildTrack, speedProfile, aiInput, trackById };
+window.F1D = { classicTeam, quickClassic, aiProfile, proRacecraft, proQTrial, /* s33q: aiProfile exported for the race-margin proof harness */ proQReference, proQProfile, PRO_Q_CTRL, PRO_Q_HGRIP, PRO_Q_HCTRL, proQHuman, classicParams, classicOf, CL_K, /* s30o */ classicGroups, contOf, /* s30j */ rlProf, TRACK_REV, FLAT_X, flatX, sampleF, gnd, gndOff, gndCands, /* s29s */ /* s29r: test hooks */ trackTurns, /* s28r: the stats rules count the turns of his own tracks */ clearTrackRecords, Ed, MapB, edNear, edPath, edCpsFrom, customPit, edCrossings, setBMode, BUILD_R, tyreLife, wearKFor, wxWear, tyCls, WEAR_CLIFF, ttStep, TTW, TTK, ttStart, ttAvg, ttAmb, ttGrip, applyGrid, gridNow, gridSig, REAL_TEAMS, DRV_GAP, STW_NUM, TEAM_TRAIT, realSeatOf, DRYL, LKC, lockGo, gapK, get DIFF_Q() { return DIFF_Q; }, DMK, DMG_SENS, WNAME, dmNew, dmFx, makeCar, puddlesOf, turnNumbers, setPaceFix: o => { PACE_FIX = o || {}; }, paceFix, MECH, MECH_CHANCE, mechSchedule, mechRoll, mechDebug, failNow: t => Game.mechStart(t || 'engine'), lanePt, laneFree, surfZ, hTer, laneZd, carLaneZ, relaxTight, TRACK_RMIN, setSetup: o => { SETUP = Object.assign({ g: 1, v: 1 }, o); }, setupFor, TRACK_SETUP, refCache, humanK, get HARD_QUICKER() { return HARD_QUICKER; }, setHW: v => { HALF_W = v; }, setL1: o => { if (o.br != null) L1_BR = o.br; if (o.marg != null) L1_MARG = o.marg; if (o.gap != null) L1_GAP = o.gap; }, STS, widthFor, stepCar, nearest, gripAt, brkAt, dragK, KMH, hAt, heAt, simLap, aiCar, factorFor, cleanLap, get SETUP() { return SETUP; }, FEATURES, featureList, pickCountry, trackTitle, trackFull, trackFlagHTML, trackNatOf, flagImg, carNat, keyNat, playerNat, myTracks, get TL_LIMIT() { return TL_LIMIT; }, wxLine, wxWeekend, wxGrip, wxBest, get WXW() { return WXW; }, sidxOf: sidx, gripOf, newWeekend, formWalk, formCtxOf, setFormCtx, setCareerPace, careerSwing, wonderOf, paceGap, trackType, CAR_GAP, RELIAB, TLW, STW, DNF, TOD, TOD_NAME, todFor, todReal, trackTempFor, FP_LEN, SPRINT_ROUNDS, SPRINT_PTS, sprintLaps, careerParams, LAPS_FULL, LAP_OPTS, REAL_LAPS, fullLaps, lapsFor, lapsLabel, lapOptsHTML, lenInc, lenLapK, loadPodium, PIT, PIT_TRACK, pitLat, pitHalf, setupPit, TRACK_FIX, boxIdx, TYRE, racingLine, cleanLap, myName, renderHome, trackById, TRACKS, Game, load3D, get HALF_W() { return HALF_W; }, groundFor, simLap, trackRef, calibrateField, aiInput2, smZonesOf, PU, carParams, teamById, allDrivers, ratingGap, LS, fmt, esc, buildGrid, DIFF, setRefK: k => { REF_K = k; }, Builder, MapB, setBMode, state, TEAMS, show, buildTrack, speedProfile, aiInput, trackById };
 renderHome();
 })();
