@@ -73,7 +73,12 @@ const WE = window.Weekend = {
     if (st === 'sq') { QG().weekend(def, ctx, { sprint: true, keepWx: true, ts: w.ty, qs }); return; }
     if (st === 'q') { QG().weekend(def, ctx, { keepWx: true, ts: w.ty, qs }); return; }
     if (st === 'sprint') { F.Game.start(def, { session: 'race', sprint: true, sessKey: 'spr', grid: w.sqGrid || undefined, champ: ctx, ts: w.ty }); return; }
-    if (st === 'race') { F.Game.start(def, { session: 'race', sessKey: 'race', grid: w.grid || undefined, champ: ctx, ts: w.ty }); return; }
+    if (st === 'race') {
+      // A save from the qualifying results screen can have a raw grid before AFTER QUALI ran.
+      const C = window.Career;
+      if (w.grid && ctx && ctx.career && C && C.applyGridPenalties) w.grid = C.applyGridPenalties(w.grid, ctx, true);
+      F.Game.start(def, { session: 'race', sessKey: 'race', grid: w.grid || undefined, champ: ctx, ts: w.ty }); return;
+    }
   },
   // ---------- free practice ----------
   refLap() { const w = this.w; return (w && w.ref) || F.Game.refLap || (w ? w.def.len / 56 : 90); },

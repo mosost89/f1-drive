@@ -1752,3 +1752,13 @@ body.th-on.cam-cockpit.ck-real:not(.nocontrols) .rbox{bottom:auto;max-height:cal
 .cabody{touch-action:pan-y;overscroll-behavior-y:contain}
 .cainb .cainbk{position:sticky;bottom:0;padding:8px 0 calc(6px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,#07070b 40%);margin-top:0}
 .cainb .canews div{overflow-wrap:anywhere}
+
+
+/* Owner HQ: share the whole row between the head-to-head totals and the session log. */
+.caownerbattle{grid-column:1/-1}
+.caownerbattlecols,.cagridnews{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.caownerbattlecols .cah2s{margin:4px 0}
+.caownerbattlecols .cah2h{margin:0}
+#caGridUpdates h5{font:900 10px TW,sans-serif;letter-spacing:.5px;color:#c8c8d2;margin:5px 0 2px}
+#caGridUpdates .cagridtech{padding-bottom:6px;border-bottom:1px solid #292932}
+@media(max-width:580px){.caownerbattlecols,.cagridnews{grid-template-columns:1fr;gap:5px}}
