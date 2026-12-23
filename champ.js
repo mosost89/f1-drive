@@ -92,7 +92,9 @@ const Q = window.Quali = {
     if (!done) { w.round = round + 1; this.qSave(); w.round = round; } /* s30m: Q1 / Q2 done is saved: a reload comes back at the start of the next part */
     const simRest = () => { let r2 = w.round; while (r2 < 3) { r2++; w.round = r2; const rr = this.sim(r2); if (r2 < 3) w.alive = rr.slice(0, rr.length - 6).map(r => r.f.key); } };
     const lead = rows[0] && rows[0].t;
-    const html = `<div style="margin-bottom:4px">${QL}${round} · ${F.trackFlagHTML(w.def)} ${esc(w.def.cat === 'mine' ? F.trackFull(w.def) : w.def.name)}</div><table class="res">` + rows.map((r, k) => { const ko = out.includes(r);
+    const bk = G.q && G.q.bookResult;
+    const bookNote = bk ? `<div style="margin-bottom:6px;color:#d7c1ff">Q1 lap book · ${bk.best ? 'New best' : 'Best kept'} ${fmt(bk.ms)} (${bk.condition})</div>` : '';
+    const html = bookNote + `<div style="margin-bottom:4px">${QL}${round} · ${F.trackFlagHTML(w.def)} ${esc(w.def.cat === 'mine' ? F.trackFull(w.def) : w.def.name)}</div><table class="res">` + rows.map((r, k) => { const ko = out.includes(r);
       return `<tr class="${r.f.player ? 'me' : ''} ${round < 3 && k === rows.length - nOut - 1 ? 'cut' : ''}"><td>${k + 1}</td><td><i style="background:${F.teamById(r.f.constructorId || r.f.team).c1}"></i>${F.flagImg(r.f.player ? F.playerNat() : F.keyNat(r.f.key))} ${esc(r.f.name)}</td><td class="${ko ? 'out' : ''}">${r.t ? (k === 0 ? fmt(r.t * 1000) : '+' + (r.t - lead).toFixed(3)) : 'NO TIME'}</td><td>${ko ? 'OUT' : ''}</td></tr>`; }).join('') + '</table>';
     G.paused = true; $('#qbox').classList.remove('on');
     if (done) { this.pole(G); return; }
@@ -106,7 +108,7 @@ const Q = window.Quali = {
   },
   skipAll(G) { // skip the rest of qualifying: simulate it, his best lap so far stands
     if (G && G.q && G.q.fp && window.Weekend) return window.Weekend.fpSkip(G); /* s24c */
-    const w = this.wk; if (!w) return; if (G.q) { G.q.on = false; G.q.ended = true; } G.qPanel(false); G.paused = true; $('#qbox').classList.remove('on');
+    const w = this.wk; if (!w) return; if (G.q) { G.qBookFinish(); G.q.on = false; G.q.ended = true; } G.qPanel(false); G.paused = true; $('#qbox').classList.remove('on');
     const pt = G.player.qBest != null ? G.player.qBest / 1000 : null;
     const r0 = w.round, term = !!(G.player.qOut || w.term), aiOut = new Set(G.cars.filter(c => c.isAI && c.qOut).map(c => c.code).concat(w.aiOut || [])); const curOut = k => { const c = G.cars.find(o => o.isAI && o.qOut && o.code === k); return c ? { t: c.qBest != null ? c.qBest / 1000 : null } : null; }; /* s29j: an AI that crashed out of this round keeps the time it had (none = no time) */
     for (let r = w.round; r <= 3; r++) { w.round = r; const rows = w.field.filter(f => w.alive.includes(f.key)).map(f => ({ f, t: f.player ? (pt != null && (r === r0 || !term) ? pt : null) : (r > r0 && aiOut.has(f.key) ? null : r === r0 && curOut(f.key) ? curOut(f.key).t : this.aiTime(f, r)) })); // s23f2: a car that can't be repaired sets no time in the later sessions

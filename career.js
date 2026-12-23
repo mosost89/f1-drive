@@ -115,7 +115,7 @@ function newSeasonObj(k) {
 
 /* ---------- entering / leaving ---------- */
 const C = window.Career = {
-  enter(k) { k = k || load(); if (!k) return null; useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k), mech: compRisk(k) }); /* s32z (s33a: + component wear; s33b: + the mid-race issue odds worn parts add) */ const c = season();
+  enter(k) { k = k || load(); if (!k) return null; if (k.mode === 'owner' && !k.qBookId) { k.qBookId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); save(k); } useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k), mech: compRisk(k), book: k.qBookId }); /* s32z (s33a: + component wear; s33b: + the mid-race issue odds worn parts add) */ const c = season();
     if (c && !c.over) { c.gridCfg = gridCfg(k); if (k.mode === 'owner' && !mySeat(k)) { c.team = OWN_ID; c.driver = k.seat || 0; c.me = null; } else if (k.mode === 'owner' && k.me) { const s = mySeat(k); if (s && (!c.me || c.driver !== s.di)) { c.team = OWN_ID; c.driver = s.di; c.me = { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' }; } } /* s25e: back in the car */ saveSeason(c); F.applyGrid(c.gridCfg); } else if (c) F.applyGrid(c.gridCfg);
     CH().KEY = KEY; if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); return k; },
   leave() { if (DB.inCareer) leaveDB(); if (F.setCareerPace) F.setCareerPace(null); if (F.setFormCtx) F.setFormCtx(null); }, /* s32z */

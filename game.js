@@ -1527,9 +1527,9 @@ function formCtxOf(champ) { if (!champ || !champ.career) return null; const roun
    careerSwing = the weekend's extra gap (negative = quicker): a seeded TEAM walk (hot/cold runs of races, +-0.9 % at most), a slow surge for the
    lower teams' drivers (+-0.8 % over an ~11-race period: the backmarker who finds pace for a few races or for the second half, like Max), and now
    and then (~1 round in 4-5) a WONDER weekend: one midfield or backmarker driver flies for a single round (-0.9 to -1.5 %). */
-let CFX = null, CF_FORM = null, CF_TECH = null, CF_ME = 0, CF_MECH = null; /* s33b: CF_MECH = { k, worst } - the issue odds his worn components add */
+let CFX = null, CF_FORM = null, CF_TECH = null, CF_ME = 0, CF_MECH = null, CF_BOOK = null; /* s33b: CF_MECH = { k, worst } - the issue odds his worn components add */
 function setFormCtx(fc) { CFX = fc || null; }
-function setCareerPace(o) { CF_FORM = o && o.form || null; CF_TECH = o && o.tech || null; CF_ME = o && o.me || 0; CF_MECH = o && o.mech || null; } /* s33a: me = the pace his worn components cost */
+function setCareerPace(o) { CF_FORM = o && o.form || null; CF_TECH = o && o.tech || null; CF_ME = o && o.me || 0; CF_MECH = o && o.mech || null; CF_BOOK = o && o.book || null; } /* s33a: me = the pace his worn components cost */
 function walkN(key, seed, round, per, amp) { const s = seed + '|' + key, sm = t => t * t * (3 - 2 * t), a = round / per, a0 = Math.floor(a), t = sm(a - a0);
   return amp * (hashF(s + '|' + per + '|' + a0) * (1 - t) + hashF(s + '|' + per + '|' + (a0 + 1)) * t); }
 function wonderOf(seed, round) { const h = hashF(seed + '|wond|' + round); if (h > -0.84) return null; /* ~1 round in 6 gets one (the player, Nov 29 10:49 PM: "a lower team podium is rare, a win much rarer": was ~1 in 4-5 with a bigger boost) */
@@ -1773,6 +1773,39 @@ function proQBoostFor(T, h, tgt) { /* s34j: the grip allowance that makes this c
 function proWetAt(def, session, opts) { const W = wxWeekend(def), key = session === 'quali' ? 'quali' : session === 'race' ? 'race' : 'tt', pl = W.S[key]; let w = pl.w0 != null ? pl.w0 : wxRain(pl, key === 'quali' ? ((opts && opts.q || 1) - 1) / 3 : 0); if (key === 'quali' && opts && opts.q > 1 && W.qW != null) w = W.qW; return w >= 0.15 ? 1 : 0; } /* s35m2: the dry/wet class a session STARTS in, same numbers wxInit uses, but available before the field is calibrated */
 function proQBenchKey(G) { const ch = G && G.champ; return ch ? 'c' + (ch.cid || '') + ':' + (ch.i != null ? ch.i : ch.round) : 'w' + (state.proWkN || 0); }
 function proQBench(G) { if (window.__proQB != null) return state.diff === 'pro' ? window.__proQB : null; const b = state.proQB; return b && G && b.key === proQBenchKey(G) && state.diff === 'pro' ? (G.proWet ? b.tw : b.t) || null : null; } /* s34j: his weekend benchmark, keyed to the career round or the quick-weekend roll so a new weekend always resets it */
+/* Q1 lap book: one actual result at the end of Q1, keeping personal records by layout, car and conditions.
+   It is a prior, not the current weekend's benchmark, and never alters race pace. */
+function qBookKey(G) {
+  if (!G.def || !G.team || G.mp || G.mpGuest || G.chal || G.classic) return null;
+  const d = G.def, tm = G.team.id, own = tm === 'own' ? CF_BOOK : null;
+  if (tm === 'own' && !own) return null; // never combine unrelated custom teams
+  return JSON.stringify([d.id, TRACK_REV[d.id] || 0, d.cat === 'mine' ? G.T.len : 0, G.careerCar ? 'career' : 'standard', tm, own]);
+}
+function qBookWeek(G) { return G.champ ? proQBenchKey(G) + ':' + (G.champ.t0 || '') : proQBenchKey(G); }
+function qBookLoad() { const b = LS.get('q1book', null); return b && b.v === 1 && b.rows && typeof b.rows === 'object' && !Array.isArray(b.rows) ? b : { v: 1, rows: {} }; }
+function qBookPrior(G) {
+  const key = qBookKey(G); if (!key) return null;
+  const row = qBookLoad().rows[key], lap = row && row[G.proWet ? 'wet' : 'dry'];
+  if (!lap || lap.week === qBookWeek(G) || !Number.isFinite(lap.ms) || !(lap.ms > 0)) return null;
+  // Career scales the car's speed, acceleration and grip together. Reprice the recorded pace
+  // for the current chassis, including upgrades, weekend form and component wear.
+  const v = G.params && G.params.vmax;
+  const scale = G.careerCar && v > 0 && lap.v > 0 ? Math.pow(lap.v / v, CAREER_LAPEXP) : 1;
+  return lap.ms / 1000 * scale;
+}
+function qBookCommit(G) {
+  const q = G.q, p = G.player;
+  if (!q || q.fp || q.sq || q.round !== 1 || !p || p.spectator || !Number.isFinite(p.qBest) || p.qBest <= 0) return null;
+  const key = qBookKey(G); if (!key) return null;
+  const book = qBookLoad(), row = book.rows[key] || {}, week = qBookWeek(G);
+  if (row.last === week) return null;
+  const condition = q.bookWet === 'wet' || q.bookWet === 'dry' ? q.bookWet : 'mixed', ms = Math.round(p.qBest);
+  const best = !row[condition] || !(row[condition].ms <= ms);
+  if (best) row[condition] = { ms, week, v: G.careerCar ? G.params.vmax : null };
+  row.last = week; book.rows[key] = row; LS.set('q1book', book);
+  return { ms: row[condition].ms, best, condition };
+}
+function qBookWet(G) { return (G.wx ? G.wx.w >= 0.15 : !!G.proWet) ? 'wet' : 'dry'; }
 function proQBenchRace(G) { if (window.__proQB != null) return state.diff === 'pro' ? window.__proQB : null; const b = state.proQB; return b && G && b.key === proQBenchKey(G) && state.diff === 'pro' ? (G.proWet ? b.twb || b.tw : b.tb || b.t) || null : null; } /* s36b PRO (the player, Dec 14: his first Q1 lap is sometimes slower than what he can really do): the RACE anchors to his best valid lap of qualifying, while qualifying itself keeps the first-Q1-lap benchmark - a slow opener no longer paces all 10 laps of the race */
 const PRO_STAR_TEAMS = { alpine: 1, rb: 1, audi: 1, haas: 1 }; /* s35g (the player, Dec 5: "a alpine can still fight for p7 or sometimes a pole but make that extremely rare"): per weekend, one midfield car can have a star quali. Deterministic per weekend + car, so every session of that weekend agrees. Never the back three teams. */
 const PRO_STAR_OFF = { alpine: 0.0064, audi: 0.007, rb: -0.0176, haas: -0.016 }; /* s35g: a car's driven Q3 lap misses its target by a team-specific offset (measured share of lap: Alpine/Audi run a little over, RB/Haas well under, and the offset shrinks as the track rubbers in, so Q1 offsets over-compensate): the star target is the delivered lap he should show, minus that offset */
@@ -1785,7 +1818,9 @@ function proQJit(code, key) { let h = 0; const s0 = (code || '') + '|' + (key ||
 function proDrvK(code) { const D = window.F1DB, d = D && D.get(code); return d && d.pace ? 1 + (D.gapOf(d.pace) - 0.0029) : 1; } /* s35e PRO (the player, Dec 5: points "should be Alonso and not Stroll"): the driver counts on top of the car, on the calibrated F1DB.gapOf scale centred on the grid's mean (Verstappen ~ -0.25 %, a 78-rated driver ~ +0.2 %), so teammates are ordered by their own pace, not a coin flip */ /* s34p: a small stable per-car wobble (+-0.2 % of his benchmark) so the field splits around his lap, some faster some slower, and teammates are not tied */
 /* s36a PRO, measured Dec 9: at Monza the benchmark targets sit BELOW the fastest lap the boosted controllers can legally hold (the bisection's worn-set legality walk-down caps boost at ~1.3-1.5, fastest legal lap ~73.2-73.3 with a 72.5 benchmark), so a target-side offset there changes nothing - delivered Monza laps keep a ~+0.5 s delivery margin over that floor. Moving Monza closer to his lap would need the boosted controllers re-tuned for high grip, a separate stage. Spa/Bahrain-style tracks price and deliver on target. */
 function proQBenchApply(G, T, mainQuali = false) { /* s34j (the player, Dec 4: "after I put in my first legit lap the AI adopts it for the whole weekend, some faster some slower, a fair fight, for Q1-3, SQ1-3, the sprint and the race"): the fastest AI run a hair under his benchmark, every slower car keeps its tier gap, no car goes slower than its own potential, and the lap simulator prices the grip each car needs so its target is a real driven lap */
-  const B = proQBench(G); if (!B || !G.cars || G.classicGrid) return;
+  const live = proQBench(G), B = live || (mainQuali ? qBookPrior(G) : null);
+  G.qBookSource = live ? 'weekend' : B ? 'book' : null; G.qBookSeed = G.qBookSource === 'book' ? B : null;
+  if (!B || !G.cars || G.classicGrid) return;
   const anchor = B * 0.998, jk = proQBenchKey(G);
   G.cars.forEach(c => { if (!c.isAI || c.qPot == null || !c.qH) return;
     const sg = proStarGap(c.code, c.team.id, jk); const gap = Math.min(sg != null ? B * sg : (PRO_REAL_Q[c.team.id] != null ? B * PRO_REAL_Q[c.team.id] : c.qGap * 0.4), B * 0.045); /* s35g: a starred midfield car takes its star gap instead of its team's real 2026 gap */ /* s35f (the player, Dec 5: 'no just like irl'): Pro QUALIFYING gaps per team from the real 2026 season (pitwall.info team-pace, share of the fastest team's lap), following his benchmark; s34p fallback when a team has no real figure. s34p /* s34p (the player, Dec 4: "some faster some slower, even the slower cars shouldn't be 10 seconds slower than me"): the tier gaps compress toward his benchmark (x0.4, capped at 4.5 % of his lap) instead of following him at full distance */
@@ -2938,7 +2973,7 @@ const Game = {
     this.w = this.cv.clientWidth; this.h = this.cv.clientHeight; this.cv.width = Math.round(this.w * dpr); this.cv.height = Math.round(this.h * dpr); this.dpr = dpr;
   },
   start(def, opts) { if (!(opts && opts.champ && opts.champ.career)) window.F1D_PIT_ORDER = null; /* s33z: only a career race uses the season-before pit order */
-    opts = opts || {}; this.lastOpts = opts; CFX = formCtxOf(opts.champ); /* s32z: the career pace layer follows the session (null outside career) */ this.chal = opts.challenge || null; this.mp = opts.mp || null; // s23 ghost challenge · s23b live room
+    opts = opts || {}; this.lastOpts = opts; this.qBookSource = null; this.qBookSeed = null; CFX = formCtxOf(opts.champ); /* s32z: the career pace layer follows the session (null outside career) */ this.chal = opts.challenge || null; this.mp = opts.mp || null; // s23 ghost challenge · s23b live room
     show('race'); { const bf = $('#blueF'); if (bf) bf.classList.remove('on'); } // s17: no blue flag left over from the last race
     HALF_W = widthFor(def); SETUP = setupFor(def);
     this.def = def; this.T = buildTrack(def); setupPit(this.T, HALF_W, def); this.pitSide = PIT.side;
@@ -3519,6 +3554,7 @@ const Game = {
     if (!this.mpGuest) { X.u = this.wxU(); X.r = wxRain(X.pl, X.u);
     if (this.phase !== 'lights' && this.phase !== 'grid') { const dL = dt / (this.refLap || 55); X.w = clamp(this.wxStep(X.w, X.r, dL), 0, 1); this.wxLineStep(X, dL); } } // s23d: a live-race guest takes rain and wetness from the host only
     if (this.session === 'quali' && WXW) WXW.qW = X.w;
+    if (this.q && this.q.on && this.player.qLapOK && this.player.qBookWet && this.player.qBookWet !== qBookWet(this)) this.player.qBookWet = 'mixed';
     if (X.wo == null) { X.wo = X.w; X.wp = X.w; X.dl = DRYL.dl0; X.dm = 0; }
     for (const c of this.cars) { if (c.dnf || c.garage) continue; const w = c.pitS ? X.w : this.wetAt(c); c.wetL = w; /* s24d: the grip follows the picture: the racing line (where the AI drives) dries first, off it the track stays wet */
       const t = c.tyre ? c.tyre.c : wxBest(X.w); c.wetK = w <= 0 && wxCat(t) === 'D' ? 1 : wxGrip(t, w); c.pudK = this.puddleK(c, X.wp != null ? Math.max(X.wp, w) : X.w, t); }
@@ -4129,7 +4165,7 @@ const Game = {
     const q = this.q, P = this.player; if (!q || c.garage) return;
     if (c.pitS) { c.qLapOK = false; return; }
     if (q.flag) { c.qMode = 'in'; c.qLapOK = false; if (c.isAI) c.qWantIn = true; return; }
-    if (c === P) { if (this.pitReq) { c.qMode = 'in'; c.qLapOK = false; } else { c.qMode = 'push'; c.qLapOK = true; if (window.Radio) window.Radio.event('qPush', { left: q.left }); } return; }
+    if (c === P) { if (this.pitReq) { c.qMode = 'in'; c.qLapOK = false; } else { c.qMode = 'push'; c.qLapOK = true; c.qBookWet = !q.fp && !q.sq && q.round === 1 ? qBookWet(this) : null; if (window.Radio) window.Radio.event('qPush', { left: q.left }); } return; }
     if (c.qMode === 'out' && c.qPushLeft > 0 && !c.qPrep && q.left > q.lapRef * (c.qBest == null && this.diff === 'pro' && !q.fp ? 2.6 : 1.2) && this.qTraffic(c, this.diff === 'pro' ? 2.6 : 1.8)) { c.qPrep = true; c.qLapOK = false; return; } // still in someone's dirty air at the line: one more slow lap to find a gap (s34w: Pro wants 2.6 s of clear air, Q1 traffic was ruining whole runs)
     if (c.qMode === 'push' && c.qPushLeft <= 0 && !c.qExtra && c.qWasBad && !(this.diff === 'pro' && !q.fp && ((c.qPlan && c.qPlan.length) || ((c.qRetry || 0) < 2 && q.left >= q.outT * 1.15)))) { c.qExtra = true; c.qPushLeft = 1; } // that lap was ruined (traffic, a big moment, deleted): the tyres have one more in them. s34w: Pro, with a fresh run still planned (or a rescue run available) the car pits for the fresh set instead - the worn lap was ~2.5-3 s off and ate the window for the real run (NOR's Q1 exit, HAD's Q3 P9 in testing)
     c.qWasBad = false;
@@ -4164,6 +4200,7 @@ const Game = {
     c.qLast = { ms, invalid };
     if (invalid) c.qDelT = this.time; else if (c.qBest == null || ms < c.qBest) { c.qBest = ms; c.qBestT = this.time; }
     if (c.isAI) c.qWasBad = invalid || (c.qImp || 0) > 40 || c.qMistBig || ms > (c.target || 1e9) * 1012; c.qMistBig = false;
+    if (c === this.player && !invalid && c.qBest === ms && (q.bookMs == null || ms < q.bookMs) && !q.fp && !q.sq && q.round === 1) { q.bookMs = ms; q.bookWet = c.qBookWet === qBookWet(this) ? c.qBookWet : 'mixed'; }
     if (c === this.player) { const pos = this.qOrder().indexOf(c) + 1, cut = q.cut;
       if (!invalid && c.qBest === ms && this.diff === 'pro' && !q.fp && !q.sq && q.round === 1 && !proQBench(this)) { /* s36a PRO (the player, Dec 9: 'my first legit lap in q1 should be the benchmark'): only a Q1 lap sets the weekend benchmark - a sprint shootout lap no longer poisons it */ { const k0 = proQBenchKey(this), o = state.proQB && state.proQB.key === k0 ? state.proQB : { key: k0 }; o[this.proWet ? 'tw' : 't'] = ms / 1000; state.proQB = o; } LS.set('proQB', state.proQB); proQBenchApply(this, this.T, !this.mp && !this.mpGuest); } /* s34j: his first valid lap of the weekend sets the field's benchmark, live, and every later session this weekend reads it */
       if (!invalid && this.diff === 'pro' && !q.fp && !q.sq) { const k0 = proQBenchKey(this), o = state.proQB && state.proQB.key === k0 ? state.proQB : { key: k0 }, wk = this.proWet ? 'twb' : 'tb'; if (!(o[wk] <= ms / 1000)) { o[wk] = ms / 1000; state.proQB = o; LS.set('proQB', state.proQB); } } /* s36b PRO: every valid qualifying lap lowers his race benchmark to his best - the race reads tb/twb, qualifying keeps t/tw */
@@ -4307,7 +4344,8 @@ const Game = {
     if (P.garage && !(this.spec && this.spec.on)) { this.qpT = (this.qpT || 0) - dt; if (this.qpT <= 0) { this.qpT = 0.5; this.qPanel(true); } }
     if (q.flag) { const pushing = this.cars.some(c => !c.garage && c.qMode === 'push' && !c.spectator); if (!pushing || q.left < -q.lapRef * 1.7) this.qEnd(); }
   },
-  qEnd() { const q = this.q; if (!q || q.ended) return; if (this.diff === 'pro' && !q.fp && !this.mp && !this.mpGuest) this.cars.forEach(c => { if (c.isAI && !c.spectator && c.qBest == null && c.target) { c.qBest = Math.round(c.target * 1000 * (1.0005 + Math.random() * 0.004)); c.qBestT = this.time; } }); /* s35d PRO (the player, Dec 5: "make sure every single one puts in a lap"): a car the clock, traffic or a knock-out left without a lap still gets the time its pace had in it, so a part never ends with an empty row */ q.ended = true; q.on = false; this.phase = 'done'; this.ff = 1; this.qPanel(false); this.specEnd(); document.body.classList.remove('redflag'); { const ff = $('#specFF'); if (ff) ff.textContent = '⏩ ×1'; } this.cars.forEach(c => { if (!c.garage) { c.vx *= 0.3; c.vy *= 0.3; } });
+  qBookFinish() { if (this.q && !this.q.ended) this.q.bookResult = qBookCommit(this); },
+  qEnd() { const q = this.q; if (!q || q.ended) return; this.qBookFinish(); if (this.diff === 'pro' && !q.fp && !this.mp && !this.mpGuest) this.cars.forEach(c => { if (c.isAI && !c.spectator && c.qBest == null && c.target) { c.qBest = Math.round(c.target * 1000 * (1.0005 + Math.random() * 0.004)); c.qBestT = this.time; } }); /* s35d PRO (the player, Dec 5: "make sure every single one puts in a lap"): a car the clock, traffic or a knock-out left without a lap still gets the time its pace had in it, so a part never ends with an empty row */ q.ended = true; q.on = false; this.phase = 'done'; this.ff = 1; this.qPanel(false); this.specEnd(); document.body.classList.remove('redflag'); { const ff = $('#specFF'); if (ff) ff.textContent = '⏩ ×1'; } this.cars.forEach(c => { if (!c.garage) { c.vx *= 0.3; c.vy *= 0.3; } });
     $('#blueF').classList.remove('on'); setTimeout(() => { if (this.running && window.Quali && window.Quali.sessionEnd) window.Quali.sessionEnd(this); }, 1400); },
   qRow(c, k, lead, full) {
     const q = this.q, P = this.player, cut = q.cut, out = q.round < 3 && (k >= cut || (c.qBest == null && !q.fp)), now = this.time;
