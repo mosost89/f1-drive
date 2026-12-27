@@ -209,7 +209,7 @@ function applyCareerGridPenalties(grid, ctx, onlyOwner = false) {
   const own = k.mode === 'owner';
   if (onlyOwner && !own) return grid;
   if (own && c.wk && c.wk.i === c.i && c.wk.ownerTech && c.wk.grid) return c.wk.grid;
-  const events = roundTech(k, c), penalties = events.filter(e => e.penalty > 0), playerPenalty = !own && k.compPen && k.compPen.n;
+  const events = roundTech(k, c), penalties = events.filter(e => e.penalty > 0), playerPenalty = k.compPen && k.compPen.n && grid.some(g => g.player);
   if (own) { // The next driven GP uses the new AI parts right away, as a simulated GP already does.
     F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k), mech: compRisk(k), book: k.qBookId });
   }
@@ -255,7 +255,7 @@ function compWearRound(k, c, nm) { const cm = comps(k);
   COMP.forEach(p => { const x = cm[p.id], was = x.w; x.w = clamp(x.w + rnd(p.wear[0], p.wear[1]), 0, 1);
     if (was < 0.9 && x.w >= 0.9) k.news.unshift(`⚠️ Your ${p.name.toLowerCase()} is at ${Math.round(x.w * 100)}% at ${nm} - badly worn and costing pace. Fit a new one${x.n >= p.max ? ' (+' + p.pen + ' grid places, over the allocation)' : ''}.`); }); }
 function compHTML(k, c) {
-  if (k.mode !== 'rookie' || !k.me) return ''; const cm = comps(k);
+  if (k.mode === 'owner' ? !!(c && !c.me && k.owner.boss) /* boss only: no car of his to look after */ : k.mode !== 'rookie' || !k.me) return ''; const cm = comps(k);
   const rows = COMP.map(p => { const x = cm[p.id], w = Math.round(clamp(x.w, 0, 1) * 100), colr = x.w >= 0.9 ? '#ff5a4f' : x.w >= 0.7 ? '#ffd200' : '#3bd16f';
     return `<div class="row"><span>${p.name} <small style="color:#999">#${x.n}${x.n > p.max ? ' · over allocation' : ''}</small></span><span style="display:flex;align-items:center;gap:6px"><span class="cabar" style="display:inline-block;width:64px"><i style="width:${w}%;background:${colr}"></i></span><b>${w}%</b><button class="btn small xs" data-comp="${p.id}" title="Fit a new ${p.name.toLowerCase()}">NEW${x.n >= p.max ? ' +' + p.pen : ''}</button></span></div>`; }).join('');
   const pend = k.compPen && k.compPen.n ? `<div class="row"><span>Pending grid penalty</span><b style="color:#ff5a4f">${k.compPen.n} places · ${esc((k.compPen.parts || []).join(', '))}</b></div>` : '';
@@ -583,7 +583,8 @@ function simRound(k, c) {
   else grid = simOrder(k, entries, def, true);
   const gridPenalties = k.mode === 'owner' && wk && wk.grid && wk.ownerTech ? [] : techEvents.filter(e => e.penalty > 0);
   gridPenalties.forEach(p => { const at = grid.findIndex(e => e.code === p.code); if (at >= 0) { const item = grid.splice(at,1)[0]; grid.splice(Math.min(grid.length,at+p.penalty),0,item); p.applied = true; } });
-  if (k.compPen && k.compPen.n) { const n = k.compPen.n, at = grid.findIndex(e => e.key === 'ME'); /* s33a: his component penalty in a simmed weekend */
+  const penKey = c.me ? 'ME' : k.mode === 'owner' && !k.owner.boss ? F.teamById(c.team).codes[c.driver] : null; /* owner driving a hired driver's car */
+  if (k.compPen && k.compPen.n && penKey) { const n = k.compPen.n, at = grid.findIndex(e => e.key === penKey); /* s33a: his component penalty in a simmed weekend */
     const back = at >= 0 && at + n >= grid.length;
     if (at >= 0) { const item = grid.splice(at, 1)[0]; grid.splice(Math.min(grid.length, at + n), 0, item); }
     k.news.unshift(`📉 ${n}-place grid penalty at ${def.country || def.name} (${(k.compPen.parts || []).join(', ')}): ${back ? 'you start from the back' : 'you drop ' + n + ' place' + (n > 1 ? 's' : '')}.`);
@@ -904,6 +905,7 @@ function drawOwner(k, c) {
      <div class="row"><span>Car pace</span><b>${tierRank(k, OWN_ID)}/12</b></div><div class="row"><span>AI level</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div><div class="row"><span>Gap to the fastest car</span><b>≈ ${(ownGap(k) * 80).toFixed(1)} s/lap${o.dev ? ' · factory −' + (o.dev * 80).toFixed(1) + ' s' : ''}</b></div><div class="row"><span>Constructors</span><b>${c.results.length ? 'P' + tPos + ' · ' + (c.tpts[OWN_ID] || 0) + ' pts' : '–'}</b></div>
      <div class="row"><span>Title sponsor</span><b>${esc(o.spons)}</b></div><div class="row"><span>Sponsors pay</span><b>${money(OWN_PAY.start)}/race + bonuses</b></div><div class="row"><span>Race prize</span><b>per car: P1 ${money1(OWN_PRIZE[0])} · P10 ${money1(OWN_PRIZE[9])} · P20 ${money1(prizeOf(20))}</b></div>${o.sy === k.year && o.sEarn ? `<div class="row"><span>Earned in ${k.year}</span><b style="color:#3bd16f">+${money1(o.sEarn)}</b></div>` : ''}<div class="row"><span>Bonus</span><b>${money(OWN_PAY.exp)}/car in P${ownTarget(k)} or better · ${money(OWN_PAY.riv)}/car ahead of ${esc(teamName(k, ownRival(k)))} · $120k/pt</b></div>${o.last ? `<div class="row"><span>Last race (${esc(o.last.nm || '')})</span><b style="color:#3bd16f">+${money1(o.last.tot)}: ${esc(o.last.parts.join(', '))}</b></div>` : ''}<div class="row"><span>Prize money</span><b>by constructors' P</b></div></div>
    <div class="capanel" style="--a:#27F4D2"><h4>R&amp;D upgrades (from the next race)</h4>${lv('AERO', 'aero')}${lv('POWER', 'power')}${lv('RELIABILITY', 'rel')}<small style="color:#999;font-size:10px">Aero and power make the car faster (it starts at the back). Reliability cuts breakdowns.</small></div>
+   ${compHTML(k, c)}
    <div class="capanel" style="--a:#ffd200"><h4>Drivers</h4>${[0, 1].map(i => { const x = seats[i]; if (!x) return `<div class="row"><span style="color:#888">Seat ${i + 1}: empty</span><button class="btn small primary" data-hire="${i}">HIRE</button></div>`;
      if (x === 'ME') return `<div class="row"><span>${flag(k.me.nat)} <b>${esc(k.me.name)}</b> (you) ${ovrHTML(k.me.ovr)} <small style="color:#aaa">#${esc(String(k.me.num || ''))}</small></span><span><b style="color:#ffd200">YOU DRIVE</b> <button class="btn small xs" data-out="${i}" title="Step out of the car: hire a driver for this seat and run the team as the boss">STEP OUT</button></span></div>${numRow(k)}`;
      const d = drv(x) || {}, ct = k.ct[x] || {}; return `<div class="row"><span>${flag(d.nat)} <b>${esc(DB.lastName(d.name))}</b> ${ovrHTML(d.ovr)} <small style="color:#999">${money(ct.salary || 0)} · to ${ct.until || k.year}</small></span><span>${!c.me ? `<button class="btn small xs${i === c.driver && !o.boss ? ' primary' : ''}" data-drive="${i}">${i === c.driver && !o.boss ? 'YOU DRIVE' : 'DRIVE'}</button>${k.me ? `<button class="btn small xs" data-in="${i}" title="Put yourself back in this seat; he goes back to the free agents">ME IN</button>` : ''}` : ''}<button class="btn small xs" data-rel="${i}">✕</button></span></div>`; }).join('')}
