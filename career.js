@@ -6,15 +6,16 @@
 const F = window.F1D, S = F.state, LS = F.LS, esc = F.esc, $ = s => document.querySelector(s), DB = window.F1DB, MN = window.F1Menu;
 const KEY = 'career_season', CH = () => window.Champ;
 const CAL = () => F.TRACKS.filter(t => t.cat === 'current').map(t => t.id); /* the real 2026 calendar, in order */
-/* s33z/s34b (the player Nov 30: "the calendar changes between seasons"; Dec 3: "only tracks used lately, not very old ones: Portugal, Turkey, Malaysia, Imola, Sochi, France; the finale is Abu Dhabi, the starter is mostly Australia or Bahrain"): 2026 runs the real calendar. From 2027 the opener is Australia or Bahrain (they swap places), Abu Dhabi stays the finale, and four other rounds swap for venues from a pool of recent real hosts: Portimao, Istanbul, Sepang, Imola, Sochi, Paul Ricard, plus the future ones he named (Kyalami, Bangkok, Qiddiya). The same year always gives the same calendar (seeded by the year). Each year starts from the 2026 list, so a venue that rotated out comes back. Fixed rounds: the opener and Bahrain's slot, China and the other sprint weekends (rounds 2, 6, 7, 11, 14, 18), Suzuka, Monaco, Spa, Monza and the finale. A season already saved keeps its own c.races, so no archived season changes. */
-const CAL_KEEP = new Set([1, 2, 3, 4, 6, 7, 8, 11, 12, 14, 15, 18, 24]), CAL_POOL = ['pt-2008', 'tr-2005', 'my-1999', 'it-1953', 'ru-2014', 'fr-1969', 'za-1961', 'th-2028', 'sa-2028', 'de-1927', 'de-1932', 'it-1914'];
-function calFor(year) {
+/* s36o (the player, Dec 28: "Completely random" and "I mean random tracks also classic"): 2026 runs the real calendar. From 2027 the rounds are drawn from every track in the game
+   (current, classic, future; his own drawn tracks are not included), never Pescara, in a fully random order. No fixed opener or finale. The same career and year always give the
+   same calendar; each career draws its own. A season already saved keeps its own c.races. */
+const CAL_NEVER = new Set(['it-1924']);
+function calFor(year, k) {
   const base = CAL(); if (!(year > 2026)) return base;
-  let s = (year * 2654435761) >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-  const slots = base.map((_, i) => i).filter(i => !CAL_KEEP.has(i + 1)), pool = CAL_POOL.filter(id => F.trackById(id) && base.indexOf(id) < 0), out = base.slice();
-  for (let n = 0; n < 4 && slots.length && pool.length; n++) { const a = slots.splice(Math.floor(rnd() * slots.length), 1)[0], b = pool.splice(Math.floor(rnd() * pool.length), 1)[0]; out[a] = b; }
-  const ia = out.indexOf('au-1953'), ib = out.indexOf('bh-2002'); if (ia === 0 && ib > 0 && rnd() < 0.5) { out[0] = 'bh-2002'; out[ib] = 'au-1953'; } /* the opener: Bahrain in some years, Australia in the rest */
-  return out;
+  let s = (year * 2654435761 + (k && k.calSalt || 0)) >>> 0; const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const out = F.TRACKS.filter(t => (t.cat === 'current' || t.cat === 'classic' || t.cat === 'future') && !CAL_NEVER.has(t.id)).map(t => t.id);
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = out[i]; out[i] = out[j]; out[j] = t; }
+  return out.slice(0, base.length);
 }
 const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const ENGINES = [
@@ -111,14 +112,14 @@ function newCareer(mode, me, team, settings) {
 }
 function newSeasonObj(k) {
   const s = mySeat(k), drive = s ? s : { team: k.team, di: k.seat || 0 }, st = k.settings;
-  const c = { races: calFor(k.year), i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: k.reserve && !k.reserve.called ? true : st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
+  const c = { races: calFor(k.year, k), sprintRounds: k.year > 2026 ? [2, 6, 7, 11, 14, 18] : undefined, i: 0, laps: Math.max(10, +st.laps || 10), diff: st.diff, quali: st.quali, sprints: st.sprints, fp: k.reserve && !k.reserve.called ? true : st.fp, crashes: st.crashes, defs: {}, team: drive.team, driver: drive.di,
     me: s ? { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' } : null, pts: {}, tpts: {}, results: [], over: false, s16: 1, career: 1, year: k.year, gridCfg: gridCfg(k), pitOrder: (k.hist && k.hist.length && k.hist[k.hist.length - 1].tord) || null, t0: Date.now() /* s28f: when the season started (its poles for the trophy room) */ };
   saveSeason(c); k.proc = 0; k.h2h = { r: [0, 0], q: [0, 0] }; k.midDone = false; k.endDone = false; save(k); return c;
 }
 
 /* ---------- entering / leaving ---------- */
 const C = window.Career = {
-  enter(k) { k = k || load(); if (!k) return null; if (k.mode === 'owner' && !k.qBookId) { k.qBookId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); save(k); } useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k), mech: compRisk(k), book: k.qBookId }); /* s32z (s33a: + component wear; s33b: + the mid-race issue odds worn parts add) */ const c = season();
+  enter(k) { k = k || load(); if (!k) return null; if (!k.calSalt) { k.calSalt = 1 + Math.floor(Math.random() * 2147483646); save(k); } if (k.mode === 'owner' && !k.qBookId) { k.qBookId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); save(k); } useDB(k); F.setCareerPace({ form: k.form || {}, tech: k.tech || {}, me: compLoss(k), mech: compRisk(k), book: k.qBookId }); /* s32z (s33a: + component wear; s33b: + the mid-race issue odds worn parts add) */ const c = season();
     if (c && !c.over) { c.gridCfg = gridCfg(k); if (k.mode === 'owner' && !mySeat(k)) { c.team = OWN_ID; c.driver = k.seat || 0; c.me = null; } else if (k.mode === 'owner' && k.me) { const s = mySeat(k); if (s && (!c.me || c.driver !== s.di)) { c.team = OWN_ID; c.driver = s.di; c.me = { name: k.me.name, code: k.me.code, num: k.me.num, nat: k.me.nat || '', helmet: k.me.helmet || '#ffd400' }; } } /* s25e: back in the car */ saveSeason(c); F.applyGrid(c.gridCfg); } else if (c) F.applyGrid(c.gridCfg);
     CH().KEY = KEY; if (k.me) F.DRV_GAP.__ME = DB.gapOf(k.me.ovr); return k; },
   leave() { if (DB.inCareer) leaveDB(); if (F.setCareerPace) F.setCareerPace(null); if (F.setFormCtx) F.setFormCtx(null); }, /* s32z */
@@ -283,37 +284,54 @@ function mkTeamOf(nx, code) { for (const t of Object.keys(nx.seats)) { const i =
    drivers during the season instead of after it. Also tops up a market that was planned before this build. */
 function mkExtra(k, c, round, nx) {
   if (nx.v2) return; nx.v2 = 1; nx.dropped = nx.dropped || {}; nx.held = nx.held || [];
-  const L = c.races.length, y = k.year, lo = Math.max(round + 3, 7), hi = L - 6; if (lo > hi) return;
+  const L = c.races.length, y = k.year, lo = Math.max(round + 3, 7), hi = L - 6;
+  /* s36o: a rival after his expiring driver is decided now, before any seat is shown as confirmed (announced later by mkOwnBids) */
+  if (k.mode === 'owner' && !nx.ownDone) (k.seats[OWN_ID] || []).forEach(x => { const ct = x && x !== 'ME' && k.ct[x]; if (!ct || ct.until > y) return; const bid = mkBid(k, nx, x); ct.prebid = { y, t: bid ? bid.t : null, di: bid ? bid.di : null }; if (bid) { nx.held.push(bid.code); nx.ev = nx.ev.filter(e => e.code !== bid.code); } });
+  if (lo > hi) return;
   let drops = 0;
   nx.ev.filter(e => e.t === 'resign').sort(() => Math.random() - 0.5).forEach(e => { const d = drv(e.code); if (!d || drops >= 4) return; const o = d.ovr, p = o < 78 ? 0.45 : o < 82 ? 0.3 : o < 86 ? 0.12 : 0;
     if (Math.random() < p) { drops++; e.t = 'drop'; nx.ev.forEach(x => { if (x.t === 'resignRumor' && x.code === e.code) x.t = 'dropRumor'; }); } });
   if (k.mode === 'owner') (k.seats[OWN_ID] || []).forEach(code => { if (!code || code === 'ME') return; const d = drv(code); if (!d) return; const age = DB.age(d, y + 1), p = age >= 40 ? 0.85 : age >= 38 ? 0.5 : age >= 36 ? 0.22 : age >= 33 && d.ovr < 77 ? 0.18 : 0;
     if (Math.random() < p) { const r = Math.round(rnd(lo, hi)); mkAdd(nx, { r: r - 2, t: 'ownRetireRumor', code }); mkAdd(nx, { r, t: 'ownRetire', code }); } });
 }
+function mkBid(k, nx, x) {
+  if (!(ovr(x) >= 78 && Math.random() < 0.55)) return null; const open = []; F.REAL_TEAMS.forEach(t => { if (carGap(k, t.id) >= ownGap(k)) return; (nx.seats[t.id] || []).forEach((code, di) => { if (code && code !== 'ME' && !nx.told.includes(code) && !(nx.held || []).includes(code) && !nx.ev.some(e => e.code === code && /retire/i.test(e.t))) open.push({ t: t.id, di, code }); }); });
+  open.sort((a, b) => ovr(a.code) - ovr(b.code)); return open[Math.floor(Math.random() * Math.min(3, open.length))] || null;
+}
 function mkOwnBids(k, c, round, nx) {
   if (k.mode !== 'owner' || nx.ownDone || round < Math.ceil(c.races.length * 0.65) || round > c.races.length) return; nx.ownDone = 1; nx.held = nx.held || [];
   (k.seats[OWN_ID] || []).forEach(x => { if (!x || x === 'ME' || nx.retired.includes(x)) return; const ct = k.ct[x]; if (!ct || ct.until > k.year) return;
-    let bid = null;
-    if (ovr(x) >= 78 && Math.random() < 0.55) { const open = []; F.REAL_TEAMS.forEach(t => { if (carGap(k, t.id) >= ownGap(k)) return; (nx.seats[t.id] || []).forEach((code, di) => { if (code && code !== 'ME' && !nx.told.includes(code) && !nx.held.includes(code)) open.push({ t: t.id, di, code }); }); });
-      open.sort((a, b) => ovr(a.code) - ovr(b.code)); bid = open[Math.floor(Math.random() * Math.min(3, open.length))] || null; }
+    const pre = ct.prebid && ct.prebid.y === k.year ? ct.prebid : null, bid = pre ? (pre.t ? pre : null) : mkBid(k, nx, x);
     ct.ownSeen = k.year; ct.rival = bid ? bid.t : null; ct.hold = bid ? { t: bid.t, di: bid.di } : null;
-    if (bid) { nx.held.push(bid.code); nx.ev = nx.ev.filter(e => e.code !== bid.code); }
+    if (bid && !pre) { nx.held.push(bid.code); nx.ev = nx.ev.filter(e => e.code !== bid.code); }
     k.news.unshift(bid ? `\u{1F525} ${teamName(k, bid.t)} want ${(drv(x) || {}).name}, whose contract ends after ${k.year}. Re-sign him at season's end or lose him.` : `\u23F3 ${(drv(x) || {}).name}'s contract with you ends after ${k.year}. You can re-sign him at season's end.`); });
 }
-function calTease(k, c, round) {
-  const y1 = k.year + 1, prev = c.races, next = calFor(y1), L = prev.length, nm = id => { const d = F.trackById(id); return d ? d.name : String(id); }, seen = new Set(k.calSeen || CAL());
-  const gone = prev.filter(id => next.indexOf(id) < 0).map((id, n) => { const i = prev.indexOf(id); return `\u274C NEXT SEASON: the ${nm(id)} round will not be on the ${y1} calendar after ${CANCEL_WHY[(y1 * 7 + i * 3 + n) % CANCEL_WHY.length]}.`; });
-  const come = next.filter(id => prev.indexOf(id) < 0).map(id => `${seen.has(id) ? '\u21A9\uFE0F' : '\u{1F195}'} NEXT SEASON: ${nm(id)} ${seen.has(id) ? 'returns' : 'joins'} in ${y1} at round ${next.indexOf(id) + 1}.`);
-  const items = []; for (let j = 0; j < Math.max(gone.length, come.length); j++) { if (gone[j]) items.push(gone[j]); if (come[j]) items.push(come[j]); }
-  if (!k.calTold || k.calTold.year !== y1) k.calTold = { year: y1, lines: [] };
-  const lo = Math.ceil(L * 0.3), hi = Math.floor(L * 0.9);
-  items.forEach((line, j) => { if (j < k.calTold.lines.length || round < Math.round(lo + (hi - lo) * j / Math.max(1, items.length - 1))) return; k.calTold.lines.push(line); k.news.unshift(line); });
+/* s36o: next season's calendar is confirmed a few rounds at a time: opener and finale first, then the rest in a seeded order; all of it by the last rounds */
+function calOpen(k, c, y1, round) {
+  const n = calFor(y1, k).length, L = c.races.length; if (c.over) round = L; if (round < 2) return new Set();
+  let s = (y1 * 2246822519 + (k.calSalt || 0)) >>> 0; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const mid = []; for (let i = 1; i < n - 1; i++) mid.push(i); for (let i = mid.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = mid[i]; mid[i] = mid[j]; mid[j] = t; }
+  const cnt = 2 + Math.floor((n - 2) * clamp((round - L * 0.12) / (L * 0.9 - L * 0.12), 0, 1));
+  return new Set([0, n - 1].concat(mid).slice(0, cnt));
 }
+function calTease(k, c, round) {
+  const y1 = k.year + 1, prev = c.races, next = calFor(y1, k), L = prev.length, nm = id => { const d = F.trackById(id); return d ? d.name : String(id); }, seen = new Set(k.calSeen || CAL());
+  if (!k.calTold || k.calTold.year !== y1 || k.calTold.v !== 2) k.calTold = { year: y1, v: 2, gone: 0, slots: [], lines: [] };
+  const T = k.calTold, say = line => { T.lines.push(line); k.news.unshift(line); };
+  const out = prev.filter(id => next.indexOf(id) < 0), gone = []; for (let i = 0; i < out.length; i += 4) gone.push(`\u274C NEXT SEASON: off the ${y1} calendar: ${out.slice(i, i + 4).map(nm).join(', ')}.`);
+  const lo = Math.ceil(L * 0.3), hi = Math.floor(L * 0.85);
+  gone.forEach((line, j) => { if (j === T.gone && (c.over || round >= Math.round(lo + (hi - lo) * j / Math.max(1, gone.length - 1)))) { T.gone++; say(line); } });
+  const fresh = Array.from(calOpen(k, c, y1, round)).filter(i => !T.slots.includes(i)).sort((a, b) => a - b);
+  if (fresh.length) { T.slots.push(...fresh); say(`\u{1F5D3}\uFE0F ${y1} calendar confirmed: ${fresh.map(i => `R${i + 1} ${nm(next[i])}${prev.indexOf(next[i]) < 0 ? (seen.has(next[i]) ? ' (returns)' : ' (new)') : ''}`).join(', ')}.`); }
+}
+/* s36o: a driver is "settled" for next season once announced, or under contract past this one with nothing pending; a settled driver is shown as confirmed and is never moved again */
+function mkPending(nx, code) { return nx.ev.some(e => e.code === code) || (nx.held || []).includes(code); }
+function mkSettled(k, nx, code) { return nx.told.includes(code) || (!mkPending(nx, code) && !!k.ct[code] && k.ct[code].until > k.year); }
 function mkPick(k, nx, t) {
   const own = new Set((k.seats[OWN_ID] || []).filter(Boolean)), inNx = new Set(Object.values(nx.seats).flat().filter(Boolean)), top = tierRank(k, t) <= 4, y = k.year + 1;
   let best = null;
   DB.LIST.forEach(d => { if (d.cat === 'ME' || k.retired.includes(d.code) || nx.retired.includes(d.code) || own.has(d.code) || (nx.held || []).includes(d.code) || (nx.dropped || {})[t] === d.code) return;
-    let from = null; if (inNx.has(d.code)) { const p = mkTeamOf(nx, d.code); if (!(top && p && p.t !== t && tierRank(k, p.t) > tierRank(k, t) + 1 && (d.ovr || 0) >= 82)) return; from = p.t; }
+    let from = null; if (inNx.has(d.code)) { const p = mkTeamOf(nx, d.code); if (!(top && p && p.t !== t && tierRank(k, p.t) > tierRank(k, t) + 1 && (d.ovr || 0) >= 82)) return; from = p.t; if (mkSettled(k, nx, d.code) || (nx.held || []).includes(d.code) || nx.ev.some(e => e.code === d.code && /retire/i.test(e.t))) return; }
     const sc = (d.ovr || 0) + rnd(0, 3.5) + (DB.age(d, y) < 24 ? 1 : 0) - (from ? 2 : 0); if (!best || sc > best.sc) best = { sc, d, from }; });
   return best ? { code: best.d.code, from: best.from } : null;
 }
@@ -327,7 +345,7 @@ function marketPlan(k, c, round) {
     else if (k.ct[code] && k.ct[code].until <= y) { const r = at(); mkAdd(nx, { r: r - 2, t: 'resignRumor', code }); mkAdd(nx, { r, t: 'resign', code }); } }));
 }
 function marketTick(k, c, round) {
-  if (!k.nx || k.nx.year !== k.year) { if (round < 4) return; marketPlan(k, c, round); }
+  if (!k.nx || k.nx.year !== k.year) marketPlan(k, c, round);
   const nx = k.nx, y1 = k.year + 1, nm = code => (drv(code) || {}).name || code; let guard = 0;
   mkExtra(k, c, round, nx);
   while (nx.ev.length && nx.ev[0].r <= round && guard++ < 200) { const e = nx.ev.shift(), pos = e.code ? mkTeamOf(nx, e.code) : null;
@@ -349,10 +367,10 @@ function marketTick(k, c, round) {
     else if (e.t === 'fillRumor') { if (nx.seats[e.team] && nx.seats[e.team][e.di]) continue; const pk = mkPick(k, nx, e.team); const f = nx.ev.find(x => x.t === 'fill' && x.team === e.team && x.di === e.di); if (!pk || !f) continue; f.pick = pk;
       k.news.unshift(`\u{1F92F} Paddock whisper: ${nm(pk.code)}${pk.from ? ' (' + teamName(k, pk.from) + ')' : ''} linked with the vacant ${teamName(k, e.team)} seat for ${y1}.`); }
     else if (e.t === 'fill') { if (!nx.seats[e.team] || nx.seats[e.team][e.di]) continue; let pk = e.pick, taken = new Set(Object.values(nx.seats).flat().filter(Boolean));
-      if (pk && ((!pk.from && taken.has(pk.code)) || (pk.from && (mkTeamOf(nx, pk.code) || {}).t !== pk.from))) { k.news.unshift(`\u274C Talks collapse: ${nm(pk.code)} will not join ${teamName(k, e.team)}.`); pk = null; }
+      if (pk && ((!pk.from && taken.has(pk.code)) || (pk.from && ((mkTeamOf(nx, pk.code) || {}).t !== pk.from || mkSettled(k, nx, pk.code))))) { k.news.unshift(`\u274C Talks collapse: ${nm(pk.code)} will not join ${teamName(k, e.team)}.`); pk = null; }
       if (!pk) pk = mkPick(k, nx, e.team); if (!pk) continue;
       const d = drv(pk.code) || {}, was = d.cat; nx.seats[e.team][e.di] = pk.code;
-      if (pk.from) { const ot = nx.seats[pk.from].indexOf(pk.code); if (ot >= 0) { nx.seats[pk.from][ot] = null; mkAdd(nx, { r: e.r + 1, t: 'fillRumor', team: pk.from, di: ot }); mkAdd(nx, { r: e.r + 3, t: 'fill', team: pk.from, di: ot }); } }
+      if (pk.from) { nx.ev = nx.ev.filter(x => x.code !== pk.code); const ot = nx.seats[pk.from].indexOf(pk.code); if (ot >= 0) { nx.seats[pk.from][ot] = null; mkAdd(nx, { r: e.r + 1, t: 'fillRumor', team: pk.from, di: ot }); mkAdd(nx, { r: e.r + 3, t: 'fill', team: pk.from, di: ot }); } }
       mkSay(k, nx, pk.from ? `\u270D\uFE0F ${nm(pk.code)} leaves ${teamName(k, pk.from)} for ${teamName(k, e.team)} for ${y1}.` : `\u270D\uFE0F ${nm(pk.code)} signs for ${teamName(k, e.team)} for ${y1}${was === 'F2' || was === 'F3' ? ' (promoted from ' + was + ')' : ' (free agent)'}.`, pk.code, true); } }
 }
 function sillySeason(k, c, round) { marketTick(k, c, round); if (k.nx && k.nx.year === k.year) mkOwnBids(k, c, round, k.nx); calTease(k, c, round); }
@@ -704,20 +722,21 @@ function seatNews(k, prevSeats, prevUntil, told) {
   const kept = G.length ? [`\u{1F4CB} All ${G.length} ${y} line-ups are announced (full list in the season news).`] : [];
   return { news: L.concat(kept), grid: G };
 }
-const CANCEL_WHY = ['the promoter and the organisers could not agree a new hosting deal', 'the circuit failed its safety inspection', 'the local authorities pulled the event permit', 'flooding damaged the circuit and the repairs will not finish in time', 'a funding dispute over the hosting fee', 'a resurfacing project that overran', 'a clash with a national event the series would not move for', 'the local organisers going into administration'];
 function calNews(k, prev, next) {
   const nm = id => { const d = F.trackById(id); return d ? d.name : String(id); }, seen = new Set(k.calSeen || CAL()), L = [];
   const gone = prev.filter(id => next.indexOf(id) < 0), come = next.filter(id => prev.indexOf(id) < 0);
-  gone.forEach((id, n) => { const i = prev.indexOf(id); L.push(`\u274C CANCELLED: the ${nm(id)} round (R${i + 1} in ${k.year - 1}) is off the ${k.year} calendar after ${CANCEL_WHY[(k.year * 7 + i * 3 + n) % CANCEL_WHY.length]}.`); });
-  come.forEach(id => L.push(`${seen.has(id) ? '\u21A9\uFE0F' : '\u{1F195}'} ${nm(id)} ${seen.has(id) ? 'is back on the calendar' : 'joins the calendar for the first time'} at round ${next.indexOf(id) + 1}.`));
-  if (next[0] !== prev[0]) L.push(`\u{1F501} The ${k.year} season opens at ${nm(next[0])} instead of ${nm(prev[0])}, which moves to round ${next.indexOf(prev[0]) + 1}.`);
-  L.unshift(`\u{1F4F0} ${k.year} CALENDAR: ${next.length} rounds, opening at ${nm(next[0])} and ending at ${nm(next[next.length - 1])}. ${gone.length ? gone.length + ' round' + (gone.length > 1 ? 's' : '') + ' cancelled, ' + come.length + ' in.' : 'Same venues as last year.'}`);
+  if (gone.length) L.push(`\u274C Off the ${k.year} calendar: ${gone.map(nm).join(', ')}.`);
+  const back = come.filter(id => seen.has(id)), first = come.filter(id => !seen.has(id)), at = id => `${nm(id)} (R${next.indexOf(id) + 1})`;
+  if (back.length) L.push(`\u21A9\uFE0F Back on the calendar: ${back.map(at).join(', ')}.`);
+  if (first.length) L.push(`\u{1F195} On the calendar for the first time: ${first.map(at).join(', ')}.`);
+  if (next[0] !== prev[0]) L.push(`\u{1F501} The ${k.year} season opens at ${nm(next[0])} instead of ${nm(prev[0])}${next.indexOf(prev[0]) >= 0 ? `, which moves to round ${next.indexOf(prev[0]) + 1}` : ''}.`);
+  L.unshift(`\u{1F4F0} ${k.year} CALENDAR: ${next.length} rounds, opening at ${nm(next[0])} and ending at ${nm(next[next.length - 1])}. ${gone.length ? gone.length + ' venue' + (gone.length > 1 ? 's' : '') + ' out, ' + come.length + ' in.' : 'Same venues as last year.'}`);
   k.calSeen = Array.from(new Set(Array.from(seen).concat(prev, next)));
   k.snews = [{ year: k.year, lines: L }].concat((k.snews || []).filter(x => x.year !== k.year)).slice(0, 12);
   return L;
 }
 function nextSeason(k) {
-  const prevCal = (() => { try { const sc = season(); return sc && sc.races ? sc.races.slice() : calFor(k.year); } catch (e) { return calFor(k.year); } })(); /* s34d */
+  const prevCal = (() => { try { const sc = season(); return sc && sc.races ? sc.races.slice() : calFor(k.year, k); } catch (e) { return calFor(k.year, k); } })(); /* s34d */
   let nxOn = false, nxLog = [], nxTold = []; try { const c0 = season(); if (k.nx && k.nx.year === k.year && c0) { marketTick(k, c0, 999); nxOn = true; nxLog = (k.nx.log || []).slice().reverse(); nxTold = k.nx.told.slice(); } } catch (e) { console.warn('market finalize', e); } /* s34f: finalize what is still open */
   const prevSeats = JSON.parse(JSON.stringify(k.seats || {})), prevUntil = {}; Object.keys(k.ct || {}).forEach(c => { prevUntil[c] = k.ct[c] && k.ct[c].until; }); const told = new Set(nxTold); /* s34e */
   const news = []; k.comp = null; comps(k); k.compPen = null; /* s33a: every season starts on fresh components */ k.form = Object.fromEntries(Object.entries(k.form || {}).map(([code, v]) => [code, Math.round(v * 0.45 * 1e6) / 1e6])); k.year++; k.season++;
@@ -751,7 +770,7 @@ function nextSeason(k) {
   useDB(k); let guard = 0; while (DB.LIST.filter(d => (d.cat === 'F2' || d.cat === 'F3') && !k.retired.includes(d.code) && !seatedCodes(k).includes(d.code)).length < 22 && guard++ < 30) regen(k);
   seatedCodes(k).forEach(code => { const ct = k.ct[code] || (k.ct[code] = { until: k.year, salary: (drv(code) || {}).salary || 1 }); if (ct.until < k.year) { ct.until = k.year + 1 + (Math.random() < 0.4 ? 1 : 0); ct.salary = (drv(code) || {}).salary || ct.salary; } ct.expiring = false; ct.rival = null; ct.hold = null; });
   if (k.mode === 'owner') { const sal = (k.seats[OWN_ID] || []).filter(x => x && x !== 'ME').reduce((a, x) => a + ((k.ct[x] || {}).salary || 0), 0), fee = eng(k).fee; k.owner.budget = Math.round((k.owner.budget - sal - fee) * 10) / 10; news.push(`${k.year} costs: engine ${money(fee)} + salaries ${money(sal)}. Budget now ${money(k.owner.budget)}.`); }
-  k.news = news.reverse().concat(k.news); let sn = { news: [], grid: [] }; try { sn = seatNews(k, prevSeats, prevUntil, told); } catch (e) { console.warn('seatNews', e); } try { const cl = calNews(k, prevCal, calFor(k.year)); k.news = cl.concat(sn.news).concat(k.news); if (k.snews && k.snews[0] && k.snews[0].year === k.year) { k.snews[0].lines = k.snews[0].lines.concat(nxLog, news.filter(x => /signs for|retires|is dropped|You join/.test(x)).reverse(), sn.news.slice(0, -1), sn.grid); if (k.mode === 'owner') k.snews[0].driverChanges = rosterChanges(k, prevSeats, k.seats, k.retired, nxLog, true); } } catch (e) { console.warn('calNews', e); k.news = sn.news.concat(k.news); } k.news = k.news.slice(0, 120); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
+  k.news = news.reverse().concat(k.news); let sn = { news: [], grid: [] }; try { sn = seatNews(k, prevSeats, prevUntil, told); } catch (e) { console.warn('seatNews', e); } try { const cl = calNews(k, prevCal, calFor(k.year, k)); k.news = cl.concat(sn.news).concat(k.news); if (k.snews && k.snews[0] && k.snews[0].year === k.year) { k.snews[0].lines = k.snews[0].lines.concat(nxLog, news.filter(x => /signs for|retires|is dropped|You join/.test(x)).reverse(), sn.news.slice(0, -1), sn.grid); if (k.mode === 'owner') k.snews[0].driverChanges = rosterChanges(k, prevSeats, k.seats, k.retired, nxLog, true); } } catch (e) { console.warn('calNews', e); k.news = sn.news.concat(k.news); } k.news = k.news.slice(0, 120); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
   newSeasonObj(k); C.enter(load());
 }
 
@@ -780,7 +799,7 @@ ${numRow(k)}
     ${compHTML(k, c)}
     <div class="capanel" style="--a:#ffd200"><h4>Inbox ${offers ? `· <span style="color:#ffd200">${offers} offer${offers > 1 ? 's' : ''}</span>` : ''}</h4>${offers ? '<button class="btn primary" id="caOffers" style="width:100%;margin-bottom:6px">📩 VIEW OFFERS</button>' : ''}${k.accepted ? `<div class="row"><span>Signed for ${k.year + 1}</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : ''}${inboxBtn(k)}<div class="canews">${newsView(k, 6).map(n => `<div>${esc(n)}</div>`).join('')}</div></div>
   </div>
-  <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button></div></div>`;
+  <div class="cabtns"><button class="btn big primary" id="caPlay">${window.Weekend && window.Weekend.resumeLabel && window.Weekend.resumeLabel(c) ? '▶ CONTINUE: ' + esc(String(window.Weekend.resumeTrack(c)).toUpperCase()) + ' · ' + window.Weekend.resumeLabel(c) /* s30m: the weekend he left, the same PLAY button */ : `▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}${wk && STG[wk.stage] ? ' · ' + STG[wk.stage] : window.Weekend && def && window.Weekend.isSprint(def, c) ? ' · SPRINT WEEKEND' : ''}`}</button><button class="btn big" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID</button><button class="btn big" id="caNextTab">NEXT SEASON</button></div></div>`;
   bindHome(); bindCommon(k, c); bindDiff(); /* s32x: the driver-career AI select had no handler (only the owner screen bound it), so Pro flipped back */
 }
 /* s25e: Seats (team owner): step out of the car and hire two drivers, run the team as the boss (no car of his on track: the weekends are simmed), or put himself back
@@ -819,7 +838,7 @@ function bindCommon(k, c) {
   on('#caSim', () => { const kk = C.enter(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } simRound(kk, season()); process(kk, season()); draw(); });
   on('#caSimAll', () => { const kk = load(); if (!ready(kk)) { alert('Hire two drivers first.'); return; } if (!confirm('Simulate every remaining round of this season?')) return; simAll(99); draw(); });
   on('#caStand', () => { C.enter(); const cc = season(); const sp = (cc.sprintRes || []).some(s => s && s.round === cc.i + 1) && !cc.over; /* s30j: this weekend's sprint is done: the table after the sprint */ if (!cc.results.length && !sp) { alert('No races yet this season.'); return; } CH().showStandings({ after: false, sprint: sp }); const n = $('#stNext'); if (n) { n.textContent = 'BACK ›'; n.onclick = () => { $('#standOv').classList.remove('on'); draw(); }; } });
-  on('#caGrid', () => drawGrid(load()));
+  on('#caGrid', () => drawGrid(load())); on('#caNextTab', () => drawNext(load()));
   if (k && k.reserve && !k.reserve.called && !(c && c.wk && c.wk.i === c.i)) { const bp = document.getElementById('caPlay'), d0 = c && !c.over ? F.trackById(c.races[c.i]) : null; if (bp && d0) bp.textContent = '\u25B6 DRIVE FP1 · ' + String(d0.country || d0.name).toUpperCase(); } /* s33i */
   on('#caOffers', () => drawOffers(load()));
 }
@@ -837,6 +856,30 @@ function ownerGridUpdates(k, c) {
   const parts = tech.map(e => `${teamName(k, e.team)}: ${e.part}${e.penalty && e.applied ? ` · ${e.code} ${e.penalty}-place grid penalty` : ''}`);
   const race = parts.length ? `<div class="canews cagridtech"><h5>${esc(def ? def.country || def.name : 'Grand Prix')} starting grid &amp; upgrades</h5>${parts.map(line).join('')}</div>` : '';
   return `<div class="capanel" style="--a:#3671C6" id="caGridUpdates"><h4>Grid updates</h4>${race}<div class="cagridnews"><div class="canews"><h5>${k.year} driver moves</h5>${changes.slice(0, 5).map(line).join('') || (pair && !pair.driverChanges ? '<div>Earlier season announcements are in the inbox.</div>' : '<div>No offseason moves to show.</div>')}</div><div class="canews"><h5>${k.year + 1} confirmed driver market</h5>${next.slice(0, 5).map(line).join('') || '<div>No moves confirmed yet.</div>'}</div><div class="canews"><h5>${k.year + 1} calendar so far</h5>${calSoon.slice(-5).reverse().map(line).join('') || '<div>Nothing announced yet.</div>'}</div></div>${inboxBtn(k)}</div>`;
+}
+/* s36o (the player, Dec 28: a tab with all confirmed drivers and next season's tracks in order, "not confirmed" for the rest) */
+function nextSeats(k) {
+  const nx = k.nx && k.nx.year === k.year ? k.nx : null, seats = {};
+  teamIds(k).forEach(t => { seats[t] = [0, 1].map(di => { const own = t === OWN_ID, code = (own || !nx ? k.seats[t] : nx.seats[t] || [])[di];
+    if (!code) return null; if (code === 'ME') return 'ME';
+    if (!nx || nx.retired.includes(code)) return null;
+    if (own) return !mkPending(nx, code) && k.ct[code] && k.ct[code].until > k.year ? code : null;
+    return mkSettled(k, nx, code) ? code : null; }); });
+  if (k.mode === 'rookie' && k.accepted) { const a = k.accepted, m = mySeat(k), out = nx ? nx.seats[a.team][a.di] : k.seats[a.team][a.di];
+    if (m) seats[m.team][m.di] = out && out !== 'ME' && seats[a.team][a.di] === out ? out : null; seats[a.team][a.di] = 'ME'; }
+  return seats;
+}
+function drawNext(k) {
+  k = k || load(); useDB(k); const c = season(), y1 = k.year + 1;
+  if (c && !c.over && (!k.nx || k.nx.year !== k.year)) { marketPlan(k, c, c.results.length); mkExtra(k, c, c.results.length, k.nx); save(k); }
+  const seats = nextSeats(k), cal = calFor(y1, k), open = c ? calOpen(k, c, y1, c.results.length) : new Set();
+  const seat = code => { if (!code) return '<div class="geseat nc"><b style="color:#888">not confirmed</b></div>'; if (code === 'ME') return `<div class="geseat you"><b>${flag(k.me.nat)} ${esc(DB.lastName(k.me.name))}</b></div>`; const d = drv(code) || {}; return `<div class="geseat"><b>${flag(d.nat)} ${esc(DB.lastName(d.name || code))}</b></div>`; };
+  const done = Object.values(seats).flat().filter(Boolean).length, total = teamIds(k).length * 2;
+  body().innerHTML = `<div class="ca">${head(k, 'NEXT SEASON · ' + y1, 'what is confirmed so far')}<div class="canextcols">
+    <div class="capanel" style="--a:#3671C6" id="caNextDrivers"><h4>Drivers · ${done}/${total} confirmed</h4>${teamIds(k).map(t => `<div class="geteam" style="--tc:${teamCol(k, t)}"><div class="tn">${esc(teamName(k, t))}</div>${seats[t].map(seat).join('')}</div>`).join('')}</div>
+    <div class="capanel" style="--a:#27F4D2" id="caNextCal"><h4>Calendar · ${open.size}/${cal.length} rounds confirmed</h4>${cal.map((id, i) => { const t = F.trackById(id); return `<div class="row"><span><b>R${i + 1}</b> ${open.has(i) && t ? F.trackFlagHTML(t) + ' ' + esc(t.name) : '<span style="color:#888">not confirmed</span>'}</span></div>`; }).join('')}</div></div>
+    <div class="cabtns"><button class="btn big" id="caBack">‹ BACK</button></div></div>`;
+  body().scrollTop = 0; $('#career').scrollTop = 0; bindHome(); $('#caBack').onclick = () => draw();
 }
 function drawGrid(k) {
   useDB(k);
@@ -909,7 +952,7 @@ function drawSeasonEnd(k, c) {
      `<h4>Your season</h4><div class="row"><span>Wins</span><b>${h.wins}</b></div><div class="row"><span>Reputation</span><b>${Math.round(k.rep)}/100</b></div><div class="row"><span>Sprint podiums</span><b>${h.spod || 0}</b></div><div class="row"><span>Driver rating</span><b>${(rtg(null) || {}).ovr || '–'} OVR</b></div><div class="row"><span>Head-to-head (races)</span><b>${k.h2h.r[0]}–${k.h2h.r[1]}</b></div>`}</div>
    <div class="capanel" style="--a:#e10600">${own ? `<h4>Contracts</h4>${exp.map(x => { const d = drv(x), ct = k.ct[x], fee = Math.round(d.salary * (ct.rival ? 1.6 : 1) * 10) / 10; return `<div class="row"><span>${esc(d.name)}${ct.rival ? ' <small style="color:#ff5a4f">' + esc(teamName(k, ct.rival)) + ' bid</small>' : ''}</span><button class="btn small" data-rs="${x}" data-fee="${fee}">RE-SIGN ${money(fee)}</button></div>`; }).join('') || '<div class="canews">No contracts end this year.</div>'}` :
      `<h4>Offers for ${k.year + 1}</h4>${k.accepted ? `<div class="row"><span>Signed</span><b>${esc(teamName(k, k.accepted.team))}</b></div>` : k.offers.length ? `<button class="btn primary" id="caOffers" style="width:100%">📩 ${k.offers.length} OFFER${k.offers.length > 1 ? 'S' : ''}</button>` : '<div class="canews">No offers. Stay and fight.</div>'}`}<div class="canews" style="margin-top:6px">${newsView(k, 4).map(n => `<div>${esc(n)}</div>`).join('')}</div>${inboxBtn(k)}</div>${own ? ownerBattle(k, c) : ''}</div>
-   <div class="cabtns"><button class="btn big primary" id="caNext">START ${k.year + 1} SEASON ›</button><button class="btn big" id="caStand">STANDINGS</button></div></div>`;
+   <div class="cabtns"><button class="btn big primary" id="caNext">START ${k.year + 1} SEASON ›</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caNextTab">NEXT SEASON</button></div></div>`;
   bindHome(); bindCommon(k, c);
   $('#caNext').onclick = () => { nextSeason(load()); draw(); };
   body().querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { const kk = load(), x = b.dataset.rs, fee = +b.dataset.fee; if (fee > kk.owner.budget) { alert('Not enough budget.'); return; } kk.owner.budget = Math.round((kk.owner.budget - fee) * 10) / 10; kk.ct[x] = { until: kk.year + 2, salary: fee }; kk.news.unshift(`✍️ ${(drv(x) || {}).name} re-signs until ${kk.year + 2}.`); save(kk); draw(); });
@@ -954,7 +997,7 @@ function drawOwner(k, c) {
      <div class="canews" style="margin-top:4px">${newsView(k, 3).map(n => `<div>${esc(n)}</div>`).join('')}</div>${inboxBtn(k)}</div>
    ${ownerBattle(k, c)}
   </div>
-  <div class="cabtns">${!c.me && o.boss ? '' : `<button class="btn big primary" id="caPlay">▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}</button>`}<button class="btn big${!c.me && o.boss ? ' primary' : ''}" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID &amp; UPDATES</button></div></div>`;
+  <div class="cabtns">${!c.me && o.boss ? '' : `<button class="btn big primary" id="caPlay">▶ PLAY ${def ? esc(def.country.toUpperCase()) : ''}</button>`}<button class="btn big${!c.me && o.boss ? ' primary' : ''}" id="caSim">⏩ SIM WEEKEND</button><button class="btn big" id="caSimAll">⏭ SIM SEASON</button><button class="btn big" id="caStand">STANDINGS</button><button class="btn big" id="caGrid">GRID &amp; UPDATES</button><button class="btn big" id="caNextTab">NEXT SEASON</button></div></div>`;
   bindHome(); bindCommon(k, c); bindSeats();
   body().querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const kk = load(), l = b.dataset.up, cost = upCost(kk.owner.rd[l] || 0); if (cost > kk.owner.budget) { alert('Not enough budget for that upgrade.'); return; }
     kk.owner.budget = Math.round((kk.owner.budget - cost) * 10) / 10; kk.owner.rd[l] = (kk.owner.rd[l] || 0) + 1; kk.news.unshift(`🔧 ${l === 'rel' ? 'Reliability' : l === 'aero' ? 'Aero' : 'Power'} upgrade ${kk.owner.rd[l]} done (${money(cost)}).`); save(kk); C.enter(kk); draw(); });

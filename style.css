@@ -1762,3 +1762,9 @@ body.th-on.cam-cockpit.ck-real:not(.nocontrols) .rbox{bottom:auto;max-height:cal
 #caGridUpdates h5{font:900 10px TW,sans-serif;letter-spacing:.5px;color:#c8c8d2;margin:5px 0 2px}
 #caGridUpdates .cagridtech{padding-bottom:6px;border-bottom:1px solid #292932}
 @media(max-width:580px){.caownerbattlecols,.cagridnews{grid-template-columns:1fr;gap:5px}}
+
+/* s36o: next season tab */
+.canextcols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;align-items:start}
+.canextcols .geteam{margin-bottom:4px;min-height:30px}
+.canextcols .geseat{cursor:default}
+@media(max-width:580px){.canextcols{grid-template-columns:1fr}}
