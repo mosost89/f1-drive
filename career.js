@@ -299,12 +299,15 @@ function mkBid(k, nx, x) {
   open.sort((a, b) => ovr(a.code) - ovr(b.code)); return open[Math.floor(Math.random() * Math.min(3, open.length))] || null;
 }
 function mkOwnBids(k, c, round, nx) {
-  if (k.mode !== 'owner' || nx.ownDone || round < Math.ceil(c.races.length * 0.65) || round > c.races.length) return; nx.ownDone = 1; nx.held = nx.held || [];
+  const at = Math.ceil(c.races.length * 0.65);
+  if (k.mode === 'owner' && !nx.ownDone && !nx.ownHint && round >= at - 3 && round < at) { nx.ownHint = 1; (k.seats[OWN_ID] || []).forEach(x => { const ct = x && x !== 'ME' && k.ct[x]; if (ct && ct.prebid && ct.prebid.y === k.year && ct.prebid.t) rum(k, round, `${teamName(k, ct.prebid.t)} are keeping an eye on your driver ${(drv(x) || {}).name}.`); }); }
+  if (k.mode !== 'owner' || nx.ownDone || round < at || round > c.races.length) return; nx.ownDone = 1; nx.held = nx.held || [];
   (k.seats[OWN_ID] || []).forEach(x => { if (!x || x === 'ME' || nx.retired.includes(x)) return; const ct = k.ct[x]; if (!ct || ct.until > k.year) return;
     const pre = ct.prebid && ct.prebid.y === k.year ? ct.prebid : null, bid = pre ? (pre.t ? pre : null) : mkBid(k, nx, x);
     ct.ownSeen = k.year; ct.rival = bid ? bid.t : null; ct.hold = bid ? { t: bid.t, di: bid.di } : null;
     if (bid && !pre) { nx.held.push(bid.code); nx.ev = nx.ev.filter(e => e.code !== bid.code); }
-    k.news.unshift(bid ? `\u{1F525} ${teamName(k, bid.t)} want ${(drv(x) || {}).name}, whose contract ends after ${k.year}. Re-sign him at season's end or lose him.` : `\u23F3 ${(drv(x) || {}).name}'s contract with you ends after ${k.year}. You can re-sign him at season's end.`); });
+    k.news.unshift(bid ? `\u{1F525} ${teamName(k, bid.t)} want ${(drv(x) || {}).name}, whose contract ends after ${k.year}. Re-sign him at season's end or lose him.` : `\u23F3 ${(drv(x) || {}).name}'s contract with you ends after ${k.year}. You can re-sign him at season's end.`);
+    if (bid && nx.seats[bid.t] && nx.seats[bid.t][bid.di]) rum(k, round, `${(drv(nx.seats[bid.t][bid.di]) || {}).name}'s seat at ${teamName(k, bid.t)} could be at risk if they land ${(drv(x) || {}).name}.`); });
 }
 /* s36o: next season's calendar is confirmed a few rounds at a time: opener and finale first, then the rest in a seeded order; all of it by the last rounds */
 function calOpen(k, c, y1, round) {
@@ -314,24 +317,84 @@ function calOpen(k, c, y1, round) {
   const cnt = 2 + Math.floor((n - 2) * clamp((round - L * 0.12) / (L * 0.9 - L * 0.12), 0, 1));
   return new Set([0, n - 1].concat(mid).slice(0, cnt));
 }
+/* s36p (the player, Dec 28 5:15 PM: "Everything should be talked about in the updates before driver changes and tracks"): a rumour layer. Nothing about next season's
+   drivers or calendar is confirmed until it was talked about in an earlier round. Some talk is wrong and fades; it only ever names drivers who cannot move and venues that are
+   not on next season's calendar, so a confirmation never contradicts what happens. */
+const RUMOUR = '\u{1F5E3}\uFE0F RUMOUR: ';
+function rum(k, round, text) { const t = RUMOUR + text; k.news.unshift(t); k.rum = (k.rum || []).filter(x => x.y === k.year).concat({ y: k.year, r: round, t }).slice(-60); }
+const oneOf = a => a[Math.floor(Math.random() * a.length)];
+function rumourList(k) { return (k.rum || []).filter(x => x.y === k.year).slice().reverse(); }
+function mkMain(nx, code, types) { return nx.ev.find(x => x.code === code && types.includes(x.t)); }
+/* the last word before a confirmation: every event due next round (or overdue) gets a "nearly there" line; this also counts as talked about */
+function mkRumours(k, c, round, nx) {
+  const y1 = k.year + 1, nm = code => (drv(code) || {}).name || code;
+  nx.ev.filter(e => e.r <= round + 1 && !e.close).forEach(e => {
+    const pos = e.code ? mkTeamOf(nx, e.code) : null, tn = pos ? teamName(k, pos.t) : '';
+    if (e.t === 'resign' && pos) rum(k, round, oneOf([`${tn} and ${nm(e.code)} are close to a new deal.`, `${nm(e.code)} is expected to stay at ${tn}; the paperwork is said to be nearly done.`]));
+    else if (e.t === 'drop' && pos) rum(k, round, oneOf([`${tn} have made up their minds on ${nm(e.code)}, and it does not look good for him.`, `${nm(e.code)}'s camp is talking to other teams. ${tn} are not expected to keep him.`]));
+    else if (e.t === 'retire' && pos) rum(k, round, `${nm(e.code)} is expected to say something about his future very soon.`);
+    else if (e.t === 'ownRetire' && (k.seats[OWN_ID] || []).includes(e.code)) rum(k, round, `Your driver ${nm(e.code)} has asked for a meeting about his future.`);
+    else if (e.t === 'fill' && e.pick && nx.seats[e.team] && !nx.seats[e.team][e.di]) rum(k, round, oneOf([`${teamName(k, e.team)} are closing in on ${nm(e.pick.code)} for ${y1}.`, `${nm(e.pick.code)} has reportedly been to the ${teamName(k, e.team)} factory. An announcement could be close.`]));
+    else return;
+    e.close = round; if (e.heard == null) e.heard = round;
+  });
+}
+/* talk that goes nowhere: a settled driver linked with another seat, then dropped */
+function mkNoise(k, c, round, nx) {
+  const L = c.races.length, y1 = k.year + 1, nm = code => (drv(code) || {}).name || code;
+  if (!nx.noise) { nx.noise = []; const n = 3; for (let i = 0; i < n; i++) nx.noise.push({ at: Math.round(2 + (L - 10) * (i + Math.random()) / n) }); }
+  nx.noise.forEach(x => {
+    if (!x.code && !x.done && round >= x.at) {
+      const own = k.seats[OWN_ID] || [], used = nx.noise.map(z => z.code), pool = [];
+      Object.keys(nx.seats).forEach(t => nx.seats[t].forEach(code => { if (code && code !== 'ME' && !own.includes(code) && !used.includes(code) && !nx.told.includes(code) && !mkPending(nx, code) && mkSettled(k, nx, code) && ovr(code) >= 80) pool.push({ code, t }); }));
+      const d = pool.length ? oneOf(pool) : null, to = d ? oneOf(Object.keys(nx.seats).filter(t => t !== d.t && carGap(k, t) <= carGap(k, d.t) + 0.002)) || oneOf(Object.keys(nx.seats).filter(t => t !== d.t)) : null;
+      if (!d || !to) { x.done = 1; return; }
+      x.code = d.code; x.to = to; x.end = round + 3 + Math.floor(Math.random() * 3);
+      rum(k, round, oneOf([`${teamName(k, to)} are said to be sounding out ${nm(d.code)} for ${y1}.`, `Shock move? ${nm(d.code)} has been linked with ${teamName(k, to)}.`]));
+    } else if (x.code && !x.done && round >= Math.min(x.end, L)) { x.done = 1; rum(k, round, `The ${nm(x.code)} to ${teamName(k, x.to)} talk has cooled. Nothing in it, say people close to both.`); }
+  });
+}
+function calNoise(k, c, round, T, prev, next) {
+  const L = c.races.length, y1 = k.year + 1, nm = id => { const d = F.trackById(id); return d ? d.name : String(id); };
+  if (!T.noise) { const pool = F.TRACKS.filter(t => (t.cat === 'current' || t.cat === 'classic' || t.cat === 'future') && !CAL_NEVER.has(t.id) && !next.includes(t.id) && !prev.includes(t.id)).map(t => t.id);
+    T.noise = []; for (let i = 0; i < 3 && pool.length; i++) T.noise.push({ id: pool.splice(Math.floor(Math.random() * pool.length), 1)[0], at: Math.round(2 + (L - 10) * (i + Math.random()) / 3) }); }
+  T.noise.forEach(x => {
+    if (!x.said && !x.done && round >= x.at) { x.said = round; x.end = round + 3 + Math.floor(Math.random() * 3); rum(k, round, oneOf([`${nm(x.id)} is pushing for a place on the ${y1} calendar.`, `Organisers at ${nm(x.id)} are said to be in talks about ${y1}.`])); }
+    else if (x.said && !x.done && round >= Math.min(x.end, L)) { x.done = 1; rum(k, round, `${nm(x.id)}'s push for a ${y1} date has stalled.`); }
+  });
+}
 function calTease(k, c, round) {
   const y1 = k.year + 1, prev = c.races, next = calFor(y1, k), L = prev.length, nm = id => { const d = F.trackById(id); return d ? d.name : String(id); }, seen = new Set(k.calSeen || CAL());
   if (!k.calTold || k.calTold.year !== y1 || k.calTold.v !== 2) k.calTold = { year: y1, v: 2, gone: 0, slots: [], lines: [] };
   const T = k.calTold, say = line => { T.lines.push(line); k.news.unshift(line); };
-  const out = prev.filter(id => next.indexOf(id) < 0), gone = []; for (let i = 0; i < out.length; i += 4) gone.push(`\u274C NEXT SEASON: off the ${y1} calendar: ${out.slice(i, i + 4).map(nm).join(', ')}.`);
-  const lo = Math.ceil(L * 0.3), hi = Math.floor(L * 0.85);
-  gone.forEach((line, j) => { if (j === T.gone && (c.over || round >= Math.round(lo + (hi - lo) * j / Math.max(1, gone.length - 1)))) { T.gone++; say(line); } });
-  const fresh = Array.from(calOpen(k, c, y1, round)).filter(i => !T.slots.includes(i)).sort((a, b) => a - b);
+  const out = prev.filter(id => next.indexOf(id) < 0), groups = []; for (let i = 0; i < out.length; i += 4) groups.push(out.slice(i, i + 4));
+  const lo = Math.ceil(L * 0.3), hi = Math.floor(L * 0.85), due = j => Math.round(lo + (hi - lo) * j / Math.max(1, groups.length - 1));
+  const list = ids => ids.length > 1 ? ids.slice(0, -1).map(nm).join(', ') + ' and ' + nm(ids[ids.length - 1]) : nm(ids[0]);
+  T.heard = T.heard || {}; T.goneHeard = T.goneHeard || {}; const last = c.over || round >= L;
+  /* first the talk, two rounds ahead of each confirmation */
+  const talk = () => {
+    groups.forEach((g, j) => { if (j >= T.gone && T.goneHeard[j] == null && (last || round >= due(j) - 2)) { T.goneHeard[j] = round; rum(k, round, `${list(g)} ${g.length > 1 ? 'are' : 'is'} fighting to stay on the ${y1} calendar.`); } });
+    const soon = Array.from(calOpen(k, c, y1, Math.min(L, round + 2))).filter(i => !T.slots.includes(i) && T.heard[i] == null).sort(() => Math.random() - 0.5);
+    soon.forEach(i => { T.heard[i] = round; });
+    const stay = soon.filter(i => prev.includes(next[i])).map(i => next[i]), come = soon.filter(i => !prev.includes(next[i])).map(i => next[i]);
+    for (let i = 0; i < come.length; i += 3) { const g = come.slice(i, i + 3), many = g.length > 1; rum(k, round, oneOf([`${list(g)} ${many ? 'are' : 'is'} in talks to join the ${y1} calendar.`, `Word is ${list(g)} could be on the ${y1} calendar.`, `${list(g)} ${many ? 'have' : 'has'} been mentioned for a ${y1} date.`])); }
+    if (stay.length) rum(k, round, `${list(stay)} ${stay.length > 1 ? 'look' : 'looks'} set to keep a place in ${y1}.`);
+  };
+  if (last) talk();
+  groups.forEach((g, j) => { if (j === T.gone && T.goneHeard[j] != null && (last || (round >= due(j) && T.goneHeard[j] < round))) { T.gone++; say(`\u274C NEXT SEASON: off the ${y1} calendar: ${g.map(nm).join(', ')}.`); } });
+  const fresh = Array.from(calOpen(k, c, y1, round)).filter(i => !T.slots.includes(i) && T.heard[i] != null && (last || T.heard[i] < round)).sort((a, b) => a - b);
   if (fresh.length) { T.slots.push(...fresh); say(`\u{1F5D3}\uFE0F ${y1} calendar confirmed: ${fresh.map(i => `R${i + 1} ${nm(next[i])}${prev.indexOf(next[i]) < 0 ? (seen.has(next[i]) ? ' (returns)' : ' (new)') : ''}`).join(', ')}.`); }
+  if (!last) talk();
+  calNoise(k, c, round, T, prev, next);
 }
 /* s36o: a driver is "settled" for next season once announced, or under contract past this one with nothing pending; a settled driver is shown as confirmed and is never moved again */
 function mkPending(nx, code) { return nx.ev.some(e => e.code === code) || (nx.held || []).includes(code); }
 function mkSettled(k, nx, code) { return nx.told.includes(code) || (!mkPending(nx, code) && !!k.ct[code] && k.ct[code].until > k.year); }
-function mkPick(k, nx, t) {
+function mkPick(k, nx, t, freeOnly) {
   const own = new Set((k.seats[OWN_ID] || []).filter(Boolean)), inNx = new Set(Object.values(nx.seats).flat().filter(Boolean)), top = tierRank(k, t) <= 4, y = k.year + 1;
   let best = null;
   DB.LIST.forEach(d => { if (d.cat === 'ME' || k.retired.includes(d.code) || nx.retired.includes(d.code) || own.has(d.code) || (nx.held || []).includes(d.code) || (nx.dropped || {})[t] === d.code) return;
-    let from = null; if (inNx.has(d.code)) { const p = mkTeamOf(nx, d.code); if (!(top && p && p.t !== t && tierRank(k, p.t) > tierRank(k, t) + 1 && (d.ovr || 0) >= 82)) return; from = p.t; if (mkSettled(k, nx, d.code) || (nx.held || []).includes(d.code) || nx.ev.some(e => e.code === d.code && /retire/i.test(e.t))) return; }
+    let from = null; if (inNx.has(d.code)) { if (freeOnly) return; const p = mkTeamOf(nx, d.code); if (!(top && p && p.t !== t && tierRank(k, p.t) > tierRank(k, t) + 1 && (d.ovr || 0) >= 82)) return; from = p.t; if (mkSettled(k, nx, d.code) || (nx.held || []).includes(d.code) || nx.ev.some(e => e.code === d.code && /retire/i.test(e.t))) return; }
     const sc = (d.ovr || 0) + rnd(0, 3.5) + (DB.age(d, y) < 24 ? 1 : 0) - (from ? 2 : 0); if (!best || sc > best.sc) best = { sc, d, from }; });
   return best ? { code: best.d.code, from: best.from } : null;
 }
@@ -344,34 +407,47 @@ function marketPlan(k, c, round) {
     if (Math.random() < p) { const r = at(); mkAdd(nx, { r: r - 2, t: 'retireRumor', code }); mkAdd(nx, { r, t: 'retire', code }); }
     else if (k.ct[code] && k.ct[code].until <= y) { const r = at(); mkAdd(nx, { r: r - 2, t: 'resignRumor', code }); mkAdd(nx, { r, t: 'resign', code }); } }));
 }
-function marketTick(k, c, round) {
-  if (!k.nx || k.nx.year !== k.year) marketPlan(k, c, round);
+function marketStep(k, c, round) {
   const nx = k.nx, y1 = k.year + 1, nm = code => (drv(code) || {}).name || code; let guard = 0;
-  mkExtra(k, c, round, nx);
+  const force = round >= 999, heard = (code, types) => { const x = mkMain(nx, code, types); if (x && x.heard == null) x.heard = round; };
   while (nx.ev.length && nx.ev[0].r <= round && guard++ < 200) { const e = nx.ev.shift(), pos = e.code ? mkTeamOf(nx, e.code) : null;
-    if (e.t === 'dropRumor') { if (pos) k.news.unshift(`\u{1F440} ${teamName(k, pos.t)} have not offered ${nm(e.code)} a new contract for ${y1}.`); }
+    /* s36p: nothing is confirmed that was not talked about in an earlier round */
+    if (!force && /^(resign|drop|retire|ownRetire)$/.test(e.t) && !(e.heard != null && e.heard < round)) { e.r = round + 1; mkAdd(nx, e); continue; }
+    if (e.t === 'dropRumor') { if (pos) { rum(k, round, `${teamName(k, pos.t)} have not offered ${nm(e.code)} a new contract for ${y1}.`); heard(e.code, ['drop']); } }
     else if (e.t === 'drop') { if (!pos) continue; nx.seats[pos.t][pos.di] = null; nx.dropped[pos.t] = e.code;
       mkSay(k, nx, `\u{1F6AA} OUT: ${teamName(k, pos.t)} will not renew ${nm(e.code)} for ${y1}.`, e.code, true);
       mkAdd(nx, { r: e.r + 1, t: 'fillRumor', team: pos.t, di: pos.di }); mkAdd(nx, { r: e.r + 3, t: 'fill', team: pos.t, di: pos.di }); }
-    else if (e.t === 'ownRetireRumor') { if ((k.seats[OWN_ID] || []).includes(e.code)) k.news.unshift(`\u23F3 Your driver ${nm(e.code)} is weighing up retirement.`); }
+    else if (e.t === 'ownRetireRumor') { if ((k.seats[OWN_ID] || []).includes(e.code)) { rum(k, round, `Your driver ${nm(e.code)} is weighing up retirement.`); heard(e.code, ['ownRetire']); } }
     else if (e.t === 'ownRetire') { if (!(k.seats[OWN_ID] || []).includes(e.code)) continue; nx.retired.push(e.code);
       mkSay(k, nx, `\u{1F3C1} Your driver ${nm(e.code)} will retire at the end of ${k.year}. You need a replacement for ${y1}.`, e.code, true); }
-    else if (e.t === 'retireRumor') { if (pos) k.news.unshift(`\u23F3 ${nm(e.code)} is weighing up retirement at ${DB.age(drv(e.code), y1)}, say those close to him.`); }
+    else if (e.t === 'retireRumor') { if (pos) { rum(k, round, `${nm(e.code)} is weighing up retirement at ${DB.age(drv(e.code), y1)}, say those close to him.`); heard(e.code, ['retire']); } }
     else if (e.t === 'retire') { if (!pos) continue; nx.seats[pos.t][pos.di] = null; nx.retired.push(e.code);
       mkSay(k, nx, `\u{1F3C1} ${nm(e.code)} will retire at the end of ${k.year}. ${teamName(k, pos.t)} need a driver for ${y1}.`, e.code, true);
       mkAdd(nx, { r: e.r + 1, t: 'fillRumor', team: pos.t, di: pos.di }); mkAdd(nx, { r: e.r + 3, t: 'fill', team: pos.t, di: pos.di }); }
     else if (e.t === 'resignRumor') { if (pos) { const better = teamIds(k).filter(id => id !== pos.t && id !== OWN_ID && carGap(k, id) < carGap(k, pos.t) - 0.001).sort((a, b) => carGap(k, a) - carGap(k, b))[1] || null;
-        k.news.unshift(`\u{1F5DE}\uFE0F Silly season: ${nm(e.code)} still unsigned at ${teamName(k, pos.t)} for ${y1}${better ? ' - ' + teamName(k, better) + ' are watching closely' : ''}.`); } }
+        rum(k, round, `${nm(e.code)} is still unsigned at ${teamName(k, pos.t)} for ${y1}${better ? ' - ' + teamName(k, better) + ' are watching closely' : ''}.`); heard(e.code, ['resign']); } }
     else if (e.t === 'resign') { if (!pos) continue; const ct = k.ct[e.code] || (k.ct[e.code] = { until: k.year, salary: (drv(e.code) || {}).salary || 1 }); ct.until = k.year + 2 + (Math.random() < 0.4 ? 1 : 0);
       mkSay(k, nx, `\u270D\uFE0F RE-SIGNED: ${nm(e.code)} stays at ${teamName(k, pos.t)} for ${y1} (contract to ${ct.until}).`, e.code, true); }
-    else if (e.t === 'fillRumor') { if (nx.seats[e.team] && nx.seats[e.team][e.di]) continue; const pk = mkPick(k, nx, e.team); const f = nx.ev.find(x => x.t === 'fill' && x.team === e.team && x.di === e.di); if (!pk || !f) continue; f.pick = pk;
-      k.news.unshift(`\u{1F92F} Paddock whisper: ${nm(pk.code)}${pk.from ? ' (' + teamName(k, pk.from) + ')' : ''} linked with the vacant ${teamName(k, e.team)} seat for ${y1}.`); }
+    else if (e.t === 'fillRumor') { if (nx.seats[e.team] && nx.seats[e.team][e.di]) continue; const f = nx.ev.find(x => x.t === 'fill' && x.team === e.team && x.di === e.di); if (!f) continue; const pk = mkPick(k, nx, e.team, round >= c.races.length); if (!pk) continue; f.pick = pk; f.heard = round;
+      rum(k, round, `${nm(pk.code)}${pk.from ? ' (' + teamName(k, pk.from) + ')' : ''} is linked with the vacant ${teamName(k, e.team)} seat for ${y1}.`);
+      const other = mkPick(k, nx, e.team, true); if (other && other.code !== pk.code && !nx.ev.some(x => x.pick && x.pick.code === other.code)) { f.other = other.code; rum(k, round, `${nm(other.code)} is also in the frame for that ${teamName(k, e.team)} seat.`); } }
     else if (e.t === 'fill') { if (!nx.seats[e.team] || nx.seats[e.team][e.di]) continue; let pk = e.pick, taken = new Set(Object.values(nx.seats).flat().filter(Boolean));
-      if (pk && ((!pk.from && taken.has(pk.code)) || (pk.from && ((mkTeamOf(nx, pk.code) || {}).t !== pk.from || mkSettled(k, nx, pk.code))))) { k.news.unshift(`\u274C Talks collapse: ${nm(pk.code)} will not join ${teamName(k, e.team)}.`); pk = null; }
-      if (!pk) pk = mkPick(k, nx, e.team); if (!pk) continue;
+      if (pk && ((!pk.from && taken.has(pk.code)) || (pk.from && ((mkTeamOf(nx, pk.code) || {}).t !== pk.from || mkSettled(k, nx, pk.code))) || (nx.held || []).includes(pk.code) || nx.retired.includes(pk.code))) { k.news.unshift(`\u274C Talks collapse: ${nm(pk.code)} will not join ${teamName(k, e.team)}.`); pk = null; e.pick = null; }
+      if (!pk) { pk = mkPick(k, nx, e.team, round >= c.races.length); if (!pk) continue;
+        if (!force) { e.pick = pk; e.heard = round; e.close = null; e.r = round + 1; mkAdd(nx, e); rum(k, round, `${teamName(k, e.team)} have turned to ${nm(pk.code)}${pk.from ? ' (' + teamName(k, pk.from) + ')' : ''} for their ${y1} seat.`); continue; } }
+      else if (!force && !(e.heard != null && e.heard < round)) { e.r = round + 1; mkAdd(nx, e); continue; }
       const d = drv(pk.code) || {}, was = d.cat; nx.seats[e.team][e.di] = pk.code;
       if (pk.from) { nx.ev = nx.ev.filter(x => x.code !== pk.code); const ot = nx.seats[pk.from].indexOf(pk.code); if (ot >= 0) { nx.seats[pk.from][ot] = null; mkAdd(nx, { r: e.r + 1, t: 'fillRumor', team: pk.from, di: ot }); mkAdd(nx, { r: e.r + 3, t: 'fill', team: pk.from, di: ot }); } }
-      mkSay(k, nx, pk.from ? `\u270D\uFE0F ${nm(pk.code)} leaves ${teamName(k, pk.from)} for ${teamName(k, e.team)} for ${y1}.` : `\u270D\uFE0F ${nm(pk.code)} signs for ${teamName(k, e.team)} for ${y1}${was === 'F2' || was === 'F3' ? ' (promoted from ' + was + ')' : ' (free agent)'}.`, pk.code, true); } }
+      mkSay(k, nx, pk.from ? `\u270D\uFE0F ${nm(pk.code)} leaves ${teamName(k, pk.from)} for ${teamName(k, e.team)} for ${y1}.` : `\u270D\uFE0F ${nm(pk.code)} signs for ${teamName(k, e.team)} for ${y1}${was === 'F2' || was === 'F3' ? ' (promoted from ' + was + ')' : ' (free agent)'}.`, pk.code, true);
+      if (e.other && e.other !== pk.code && !nx.told.includes(e.other)) k.news.unshift(`${nm(e.other)} misses out on the ${teamName(k, e.team)} seat.`); } }
+}
+function marketTick(k, c, round) {
+  if (!k.nx || k.nx.year !== k.year) marketPlan(k, c, round);
+  const nx = k.nx, L = c.races.length; mkExtra(k, c, round, nx);
+  if (round >= 999) { marketStep(k, c, round); return; }
+  marketStep(k, c, round); mkRumours(k, c, round, nx); mkNoise(k, c, round, nx);
+  /* the season is over: play out what is left, still talk first and confirmation after, so the rollover brings nothing new */
+  if (round >= L) for (let v = round + 1; v < round + 40 && nx.ev.length; v++) { marketStep(k, c, v); mkRumours(k, c, v, nx); }
 }
 function sillySeason(k, c, round) { marketTick(k, c, round); if (k.nx && k.nx.year === k.year) mkOwnBids(k, c, round, k.nx); calTease(k, c, round); }
 function pressFeed(k, res, nm) { /* Driver of the day and ordinary post-race engineer feedback. */
@@ -456,7 +532,7 @@ function process(k, c) {
   }
   SO.forEach(s => procSprint(k, c, s, late && !s.ts)); /* s30j: this weekend's sprint (its Grand Prix is still to come) */
   k.spv = SPR_V;
-  k.proc = c.results.length; k.news = k.news.slice(0, 120); /* s34d: was 30 */
+  k.proc = c.results.length; k.news = k.news.slice(0, 240); /* s34d: was 30 */
   if (k.reserve && !k.reserve.called && c.results.length >= 5) callUp(k, c, 'earn'); /* s33i */
   if (k.mode === 'rookie' && !k.midDone && c.results.length >= Math.floor(c.races.length / 2)) { k.midDone = true; makeOffers(k, 'mid'); }
   if (c.over && !k.endDone) seasonEnd(k, c);
@@ -770,7 +846,7 @@ function nextSeason(k) {
   useDB(k); let guard = 0; while (DB.LIST.filter(d => (d.cat === 'F2' || d.cat === 'F3') && !k.retired.includes(d.code) && !seatedCodes(k).includes(d.code)).length < 22 && guard++ < 30) regen(k);
   seatedCodes(k).forEach(code => { const ct = k.ct[code] || (k.ct[code] = { until: k.year, salary: (drv(code) || {}).salary || 1 }); if (ct.until < k.year) { ct.until = k.year + 1 + (Math.random() < 0.4 ? 1 : 0); ct.salary = (drv(code) || {}).salary || ct.salary; } ct.expiring = false; ct.rival = null; ct.hold = null; });
   if (k.mode === 'owner') { const sal = (k.seats[OWN_ID] || []).filter(x => x && x !== 'ME').reduce((a, x) => a + ((k.ct[x] || {}).salary || 0), 0), fee = eng(k).fee; k.owner.budget = Math.round((k.owner.budget - sal - fee) * 10) / 10; news.push(`${k.year} costs: engine ${money(fee)} + salaries ${money(sal)}. Budget now ${money(k.owner.budget)}.`); }
-  k.news = news.reverse().concat(k.news); let sn = { news: [], grid: [] }; try { sn = seatNews(k, prevSeats, prevUntil, told); } catch (e) { console.warn('seatNews', e); } try { const cl = calNews(k, prevCal, calFor(k.year, k)); k.news = cl.concat(sn.news).concat(k.news); if (k.snews && k.snews[0] && k.snews[0].year === k.year) { k.snews[0].lines = k.snews[0].lines.concat(nxLog, news.filter(x => /signs for|retires|is dropped|You join/.test(x)).reverse(), sn.news.slice(0, -1), sn.grid); if (k.mode === 'owner') k.snews[0].driverChanges = rosterChanges(k, prevSeats, k.seats, k.retired, nxLog, true); } } catch (e) { console.warn('calNews', e); k.news = sn.news.concat(k.news); } k.news = k.news.slice(0, 120); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
+  k.news = news.reverse().concat(k.news); let sn = { news: [], grid: [] }; try { sn = seatNews(k, prevSeats, prevUntil, told); } catch (e) { console.warn('seatNews', e); } try { const cl = calNews(k, prevCal, calFor(k.year, k)); k.news = cl.concat(sn.news).concat(k.news); if (k.snews && k.snews[0] && k.snews[0].year === k.year) { k.snews[0].lines = k.snews[0].lines.concat(nxLog, news.filter(x => /signs for|retires|is dropped|You join/.test(x)).reverse(), sn.news.slice(0, -1), sn.grid); if (k.mode === 'owner') k.snews[0].driverChanges = rosterChanges(k, prevSeats, k.seats, k.retired, nxLog, true); } } catch (e) { console.warn('calNews', e); k.news = sn.news.concat(k.news); } k.news = k.news.slice(0, 240); k.endDone = false; save(k); /* s34d: calendar news on top; the inbox keeps 120 */
   newSeasonObj(k); C.enter(load());
 }
 
@@ -842,6 +918,7 @@ function bindCommon(k, c) {
   if (k && k.reserve && !k.reserve.called && !(c && c.wk && c.wk.i === c.i)) { const bp = document.getElementById('caPlay'), d0 = c && !c.over ? F.trackById(c.races[c.i]) : null; if (bp && d0) bp.textContent = '\u25B6 DRIVE FP1 · ' + String(d0.country || d0.name).toUpperCase(); } /* s33i */
   on('#caOffers', () => drawOffers(load()));
 }
+function rumourRows(k, n, c) { return rumourList(k).slice(0, n).map(x => `<div><span style="color:#888">R${x.r > (c ? c.races.length : 99) ? c.races.length : x.r}</span> ${esc(x.t.replace(RUMOUR, ''))}</div>`).join('') || '<div>Quiet so far.</div>'; }
 function ownerGridUpdates(k, c) {
   const current = c && c.wk && c.wk.i === c.i && c.wk.ownerTech;
   const round = c ? current ? c.i + 1 : c.results.length : 0;
@@ -855,7 +932,7 @@ function ownerGridUpdates(k, c) {
   const tech = round && k.techEvents ? k.techEvents[`${k.year}:${round}`] || [] : [];
   const parts = tech.map(e => `${teamName(k, e.team)}: ${e.part}${e.penalty && e.applied ? ` · ${e.code} ${e.penalty}-place grid penalty` : ''}`);
   const race = parts.length ? `<div class="canews cagridtech"><h5>${esc(def ? def.country || def.name : 'Grand Prix')} starting grid &amp; upgrades</h5>${parts.map(line).join('')}</div>` : '';
-  return `<div class="capanel" style="--a:#3671C6" id="caGridUpdates"><h4>Grid updates</h4>${race}<div class="cagridnews"><div class="canews"><h5>${k.year} driver moves</h5>${changes.slice(0, 5).map(line).join('') || (pair && !pair.driverChanges ? '<div>Earlier season announcements are in the inbox.</div>' : '<div>No offseason moves to show.</div>')}</div><div class="canews"><h5>${k.year + 1} confirmed driver market</h5>${next.slice(0, 5).map(line).join('') || '<div>No moves confirmed yet.</div>'}</div><div class="canews"><h5>${k.year + 1} calendar so far</h5>${calSoon.slice(-5).reverse().map(line).join('') || '<div>Nothing announced yet.</div>'}</div></div>${inboxBtn(k)}</div>`;
+  return `<div class="capanel" style="--a:#3671C6" id="caGridUpdates"><h4>Grid updates</h4>${race}<div class="cagridnews"><div class="canews"><h5>${k.year} driver moves</h5>${changes.slice(0, 5).map(line).join('') || (pair && !pair.driverChanges ? '<div>Earlier season announcements are in the inbox.</div>' : '<div>No offseason moves to show.</div>')}</div><div class="canews"><h5>${k.year + 1} confirmed driver market</h5>${next.slice(0, 5).map(line).join('') || '<div>No moves confirmed yet.</div>'}</div><div class="canews"><h5>${k.year + 1} calendar so far</h5>${calSoon.slice(-5).reverse().map(line).join('') || '<div>Nothing announced yet.</div>'}</div><div class="canews"><h5>\u{1F5E3}\uFE0F Rumour mill</h5>${rumourRows(k, 6, c)}</div></div>${inboxBtn(k)}</div>`;
 }
 /* s36o (the player, Dec 28: a tab with all confirmed drivers and next season's tracks in order, "not confirmed" for the rest) */
 function nextSeats(k) {
@@ -883,7 +960,7 @@ function drawNext(k) {
 }
 function drawGrid(k) {
   useDB(k);
-  body().innerHTML = `<div class="ca">${head(k, 'GRID · ' + k.year, 'who drives where this season')}${k.mode === 'owner' ? ownerGridUpdates(k, season()) : ''}<div class="gegrid">${teamIds(k).map(t => `<div class="geteam" style="--tc:${teamCol(k, t)}"><div class="tn">${esc(teamName(k, t))}<small>CAR ${tierRank(k, t)}/${teamIds(k).length}</small></div>${(k.seats[t] || [null, null]).map(code => { if (code === 'ME') return `<div class="geseat you"><b>${flag(k.me.nat)} ${esc(k.me.name)}</b><small>${ovrHTML(k.me.ovr)}</small></div>`; const d = drv(code); if (!d) return '<div class="geseat"><b style="color:#888">— empty —</b><small>hire a driver</small></div>';
+  body().innerHTML = `<div class="ca">${head(k, 'GRID · ' + k.year, 'who drives where this season')}${k.mode === 'owner' ? ownerGridUpdates(k, season()) : `<div class="capanel" style="--a:#b36bff" id="caRumours"><h4>\u{1F5E3}\uFE0F Rumour mill</h4><div class="canews">${rumourRows(k, 6, season())}</div>${inboxBtn(k)}</div>`}<div class="gegrid">${teamIds(k).map(t => `<div class="geteam" style="--tc:${teamCol(k, t)}"><div class="tn">${esc(teamName(k, t))}<small>CAR ${tierRank(k, t)}/${teamIds(k).length}</small></div>${(k.seats[t] || [null, null]).map(code => { if (code === 'ME') return `<div class="geseat you"><b>${flag(k.me.nat)} ${esc(k.me.name)}</b><small>${ovrHTML(k.me.ovr)}</small></div>`; const d = drv(code); if (!d) return '<div class="geseat"><b style="color:#888">— empty —</b><small>hire a driver</small></div>';
     const ct = k.ct[code]; return `<div class="geseat"><b>${flag(d.nat)} ${esc(DB.lastName(d.name))}</b><small>${ovrHTML(d.ovr)} ${DB.age(d, k.year)} yrs${ct ? ' · to ' + ct.until : ''}</small></div>`; }).join('')}</div>`).join('')}</div>
     <div class="cabtns"><button class="btn big" id="caBack">‹ BACK</button></div></div>`;
   body().scrollTop = 0; $('#career').scrollTop = 0;
@@ -897,9 +974,10 @@ function inboxBtn(k) { return `<button class="btn" id="caInbox" type="button" st
 function drawInbox(k) {
   const mk = k.nx && k.nx.year === k.year && k.nx.log.length ? `<div class="capanel" style="--a:#3bd16f"><h4>\u{1F4CB} ${k.year + 1} driver market so far</h4><div class="canews">${k.nx.log.map(n => `<div>${esc(n)}</div>`).join('')}</div></div>` : '';
   const cs = k.calTold && k.calTold.year === k.year + 1 && k.calTold.lines.length ? `<div class="capanel" style="--a:#27F4D2"><h4>\u{1F5D3}\uFE0F ${k.year + 1} calendar so far</h4><div class="canews">${k.calTold.lines.map(n => `<div>${esc(n)}</div>`).join('')}</div></div>` : '';
-  const sn = mk + cs + (k.snews || []).map(x => `<div class="capanel" style="--a:#3671C6"><h4>\u{1F4F0} ${x.year} season news</h4><div class="canews">${x.lines.map(n => `<div>${esc(n)}</div>`).join('')}</div></div>`).join('');
+  const rm = rumourList(k).length ? `<div class="capanel" style="--a:#b36bff"><h4>\u{1F5E3}\uFE0F Rumour mill \u00B7 latest talk</h4><div class="canews">${rumourRows(k, 12, season())}</div></div>` : '';
+  const sn = rm + mk + cs + (k.snews || []).map(x => `<div class="capanel" style="--a:#3671C6"><h4>\u{1F4F0} ${x.year} season news</h4><div class="canews">${x.lines.map(n => `<div>${esc(n)}</div>`).join('')}</div></div>`).join('');
   body().innerHTML = `<div class="ca cainb">${head(k, 'INBOX', (k.news || []).length + ' messages')}${sn}
-    <div class="capanel" style="--a:#ffd200"><h4>All messages \u00B7 newest first</h4><div class="canews">${newsView(k, 200).map(n => `<div>${esc(n)}</div>`).join('') || '<div>Nothing yet.</div>'}</div></div>
+    <div class="capanel" style="--a:#ffd200"><h4>All messages \u00B7 newest first</h4><div class="canews">${newsView(k, 240).map(n => `<div>${esc(n)}</div>`).join('') || '<div>Nothing yet.</div>'}</div></div>
     <div class="cabtns cainbk"><button class="btn big" id="caBack">\u2039 BACK</button></div></div>`;
   bindHome(); $('#caBack').onclick = () => draw(); body().scrollTop = 0;
 }
