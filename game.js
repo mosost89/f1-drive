@@ -1384,7 +1384,7 @@ function applyGrid(cfg) {
   GRID_CFG = null;
   if (!cfg || (!cfg.extra && !Object.keys(cfg.seats || {}).length)) return null;
   if (cfg.extra) { const e = cfg.extra; const t = { id: e.id || 'own', name: e.name || 'My Team', c1: e.c1 || '#ffffff', c2: e.c2 || '#e10600', c3: e.c3 || '#111111', liv: e.liv || 'classic', nat: e.nat || '', own: true,
-      drivers: (e.drivers || ['Driver 1', 'Driver 2']).slice(0, 2), codes: (e.codes || ['DR1', 'DR2']).slice(0, 2), s: (e.s || [86, 86, 86]).slice(0, 3) };
+      drivers: (e.drivers || ['Driver 1', 'Driver 2']).slice(0, 2), codes: (e.codes || ['DR1', 'DR2']).slice(0, 2), s: (e.s || [86, 86, 86]).slice(0, 3), relF: e.relF != null ? e.relF : null };
     TEAMS.push(t); CAR_GAP[t.id] = e.gap != null ? e.gap : 0.066; TEAM_TRAIT[t.id] = e.trait || {}; RELIAB[t.id] = e.rel != null ? e.rel : 2.6;
     if (window.F1Helmet && window.F1Helmet.TEAM_NAT) window.F1Helmet.TEAM_NAT[t.id] = t.nat || ''; }
   const seats = cfg.seats || {}, used = new Set();
@@ -1420,8 +1420,8 @@ const MECH = {
 const NURSE = { engine: { a: 0.7, v: 0.88, radio: 'Engine is overheating. Lift and coast, short shift, and bring it home.', sub: 'LIFT AND COAST' }, gearbox: { a: 0.78, v: 0.9, low: 0.6, radio: "Gearbox issue. Short-shift and bring it home, don't touch the kerbs.", sub: 'SHORT-SHIFT · STAY OFF THE KERBS' },
   hydraulics: { a: 0.9, v: 0.93, steer: 0.8, brk: 0.8, radio: 'Hydraulic pressure is low. Steering and brakes will be heavy. Manage it and bring it home.', sub: 'MANAGE IT' }, brakes: { a: 0.95, v: 0.92, brk: 0.6, radio: 'Brake problem. Brake early and gently and bring it home.', sub: 'BRAKE EARLY' } };
 const TOP8_TEAMS = { mclaren: 1, ferrari: 1, redbull: 1, mercedes: 1 }; function top8Tier(c) { return !!(c && c.team && TOP8_TEAMS[c.team.id]); } /* s34l */
-function relK(c) { const r = (c && c.team && RELIAB[c.team.id]) || 1.5; return Math.pow(r, 1.6) / relNorm(); } /* s29b: top teams clearly more reliable (Mercedes ~0.6, Cadillac ~2.4 of the average) */
-function relNorm() { const v = Object.values(RELIAB); if (!v.length) return 1; return v.reduce((a, r) => a + Math.pow(r, 1.6), 0) / v.length; }
+function relK(c) { if (c && c.team && c.team.relF != null) return Math.pow(3, 1.6) / relNorm() * c.team.relF; /* s36q: his bought reliability */ const r = (c && c.team && RELIAB[c.team.id]) || 1.5; return Math.pow(r, 1.6) / relNorm(); } /* s29b: top teams clearly more reliable (Mercedes ~0.6, Cadillac ~2.4 of the average) */
+function relNorm() { const v = Object.entries(RELIAB).map(([id, r]) => TEAMS.some(t => t.id === id && t.relF != null) ? 3 : r); /* s36q: his upgrades no longer raise everyone else's odds */ if (!v.length) return 1; return v.reduce((a, r) => a + Math.pow(r, 1.6), 0) / v.length; }
 const MECH_TYPES = ['engine', 'gearbox', 'hydraulics', 'brakes', 'puncture'];
 const MECH_W = [0.26, 0.2, 0.16, 0.12, 0.26];
 /* s33b (the player, Nov 30, his Stage C spec): a mid-race mechanical issue can hit HIS car in a race he drives - but the car NEVER stops by

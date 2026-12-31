@@ -64,13 +64,16 @@ function expectText(k, id, ease) { const e = expPos(k, id) + (ease || 0) * 2; /*
 function expEaseOf(k, team) { return k.expEase && k.expEase.team === team ? (k.expEase.n || 0) * 2 : 0; } /* s33c: positions the team forgives him, from his negotiated contract */
 
 /* ---------- own team car (owner) ---------- */
+/* s36q (the player, Dec 31: "Make sure that buying reliability actually makes my car more reliable and less problems and DNFs"): each level cuts his team's
+   mechanical risk by a fifth of what is left (level 0 as before; 5 = a third of it, 10 = a tenth) and slows his parts' wear by 4 %. */
+const relF = k => Math.pow(0.8, clamp((k.owner && k.owner.rd && k.owner.rd.rel) || 0, 0, 10));
 function eng(k) { return ENGINES.find(e => e.id === (k.owner && k.owner.engine)) || ENGINES[4]; }
 function ownGap(k) { const o = k.owner || { rd: {} }, rd = o.rd || {}; return Math.max(0, BASE_GAP + eng(k).gap - RD_AERO * (rd.aero || 0) - RD_POW * (rd.power || 0) - (o.dev || 0)); }
 function devStep(k) { return DEV_RATE * clamp(ownGap(k) / 0.045, 0.3, 1); } /* s25d: the factory's own race-by-race development */
 function ownExtra(k) { const e = k.extra || {}, gap = ownGap(k), sv = clamp(96 - 133 * gap, 84, 97), rd = (k.owner && k.owner.rd) || {};
   const codes = (k.seats[OWN_ID] || [null, null]).map((c, i) => c || ('OW' + (i + 1)));
   return { id: OWN_ID, name: e.name, c1: e.c1, c2: e.c2, c3: e.c3, liv: e.liv, nat: e.nat, gap, s: [clamp(sv + 0.6 * (rd.power || 0) - 0.5, 84, 97), clamp(sv + 0.3 * (rd.power || 0), 84, 97), clamp(sv + 0.4 * (rd.aero || 0) - 0.4, 84, 97)],
-    trait: Object.assign({}, eng(k).trait), rel: clamp(3.0 - 0.2 * (rd.rel || 0), 0.9, 3), codes, drivers: codes.map(c => (drv(c) || { name: c }).name) }; }
+    trait: Object.assign({}, eng(k).trait), rel: clamp(3.0 - 0.2 * (rd.rel || 0), 0.9, 3), relF: relF(k), codes, drivers: codes.map(c => (drv(c) || { name: c }).name) }; }
 
 /* ---------- the grid this season (seats; the player's seat holds 'ME') ---------- */
 function seatedCodes(k) { const L = []; Object.keys(k.seats).forEach(t => k.seats[t].forEach(c => { if (c && c !== 'ME') L.push(c); })); return L; }
@@ -252,8 +255,8 @@ function compLoss(k) { const cm = comps(k); return COMP.reduce((a, p) => a + p.l
 function compRisk(k) { const cm = comps(k); let m = 1, worst = null, ww = 0.55;
   COMP.forEach(p => { const w = clamp(cm[p.id].w, 0, 1); if (w > 0.55) m += Math.min(0.65, (w - 0.55) * 1.5); if (w > ww) { ww = w; worst = p.id; } });
   return { k: Math.min(2.6, Math.round(m * 100) / 100), worst }; }
-function compWearRound(k, c, nm) { const cm = comps(k);
-  COMP.forEach(p => { const x = cm[p.id], was = x.w; x.w = clamp(x.w + rnd(p.wear[0], p.wear[1]), 0, 1);
+function compWearRound(k, c, nm) { const cm = comps(k), slow = k.mode === 'owner' ? 1 - 0.04 * clamp((k.owner.rd && k.owner.rd.rel) || 0, 0, 10) : 1;
+  COMP.forEach(p => { const x = cm[p.id], was = x.w; x.w = clamp(x.w + rnd(p.wear[0], p.wear[1]) * slow, 0, 1);
     if (was < 0.9 && x.w >= 0.9) k.news.unshift(`⚠️ Your ${p.name.toLowerCase()} is at ${Math.round(x.w * 100)}% at ${nm} - badly worn and costing pace. Fit a new one${x.n >= p.max ? ' (+' + p.pen + ' grid places, over the allocation)' : ''}.`); }); }
 function compHTML(k, c) {
   if (k.mode === 'owner' ? !!(c && !c.me && k.owner.boss) /* boss only: no car of his to look after */ : k.mode !== 'rookie' || !k.me) return ''; const cm = comps(k);
@@ -689,7 +692,7 @@ function teamSwing(k, def, team) { const key = k.year + ':' + (def && def.id), A
 function simOrder(k, entries, def, quali, sprint) {
   return entries.map(e => { const d = drv(e.code) || {}, cons = (e.me ? (k.me || {}).ovr : d.consistency) || 75;
     const sig = (quali ? 0.0026 : 0.0036) * (1.3 - cons / 200), g = F.paceGap(e.me ? '__ME' : e.code, e.team, def, quali);
-    const rel = F.RELIAB[e.team] || 1.6, pDnf = quali ? 0 : (0.035 * rel / 1.57 + 0.018) * (sprint ? 0.4 : 1);
+    const rel = F.RELIAB[e.team] || 1.6, mech = k.mode === 'owner' && e.team === OWN_ID ? 0.035 * 3 / 1.57 * relF(k) : 0.035 * rel / 1.57, pDnf = quali ? 0 : (mech + 0.018) * (sprint ? 0.4 : 1); /* 0.018 = crashes and the like, not bought off */
     const weekendSwing = (k.weekendSwing && k.weekendSwing[e.code] || 0) + (k.weekendTeamSwing && k.weekendTeamSwing[e.team] || 0) - teamSwing(k, def, e.team);
     const strategySwing = !quali && !sprint ? (k.weekendStrategy && k.weekendStrategy[e.code] || 0) : 0;
     return Object.assign({}, e, { sc: g - weekendSwing - strategySwing + gauss() * sig * 1.25 + (e.grid ? e.grid * 0.00022 : 0), dnf: Math.random() < pDnf }); }) /* s32z: form and tech moved into paceGap, so the sims and the driven weekends read the same table */
@@ -1066,7 +1069,7 @@ function drawOwner(k, c) {
    <div class="capanel" style="--a:${ex.c1}"><h4>${flag(ex.nat)} Team · ${esc(eng(k).name)} power</h4><div class="big" style="color:#3bd16f">${money1(o.budget)} <small style="font-size:12px;color:#aaa">budget</small></div>
      <div class="row"><span>Car pace</span><b>${tierRank(k, OWN_ID)}/12</b></div><div class="row"><span>AI level</span><select id="caDiff" class="btn small">${['easy', 'medium', 'hard', 'pro'].map(v => `<option value="${v}"${(c.diff || 'medium') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select></div><div class="row"><span>Gap to the fastest car</span><b>≈ ${(ownGap(k) * 80).toFixed(1)} s/lap${o.dev ? ' · factory −' + (o.dev * 80).toFixed(1) + ' s' : ''}</b></div><div class="row"><span>Constructors</span><b>${c.results.length ? 'P' + tPos + ' · ' + (c.tpts[OWN_ID] || 0) + ' pts' : '–'}</b></div>
      <div class="row"><span>Title sponsor</span><b>${esc(o.spons)}</b></div><div class="row"><span>Sponsors pay</span><b>${money(OWN_PAY.start)}/race + bonuses</b></div><div class="row"><span>Race prize</span><b>per car: P1 ${money1(OWN_PRIZE[0])} · P10 ${money1(OWN_PRIZE[9])} · P20 ${money1(prizeOf(20))}</b></div>${o.sy === k.year && o.sEarn ? `<div class="row"><span>Earned in ${k.year}</span><b style="color:#3bd16f">+${money1(o.sEarn)}</b></div>` : ''}<div class="row"><span>Bonus</span><b>${money(OWN_PAY.exp)}/car in P${ownTarget(k)} or better · ${money(OWN_PAY.riv)}/car ahead of ${esc(teamName(k, ownRival(k)))} · $120k/pt</b></div>${o.last ? `<div class="row"><span>Last race (${esc(o.last.nm || '')})</span><b style="color:#3bd16f">+${money1(o.last.tot)}: ${esc(o.last.parts.join(', '))}</b></div>` : ''}<div class="row"><span>Prize money</span><b>by constructors' P</b></div></div>
-   <div class="capanel" style="--a:#27F4D2"><h4>R&amp;D upgrades (from the next race)</h4>${lv('AERO', 'aero')}${lv('POWER', 'power')}${lv('RELIABILITY', 'rel')}<small style="color:#999;font-size:10px">Aero and power make the car faster (it starts at the back). Reliability cuts breakdowns.</small></div>
+   <div class="capanel" style="--a:#27F4D2"><h4>R&amp;D upgrades (from the next race)</h4>${lv('AERO', 'aero')}${lv('POWER', 'power')}${lv('RELIABILITY', 'rel')}<small style="color:#999;font-size:10px">Aero and power make the car faster (it starts at the back). Reliability cuts breakdowns: ${o.rd.rel ? `your level ${o.rd.rel} means ${Math.round((1 - relF(k)) * 100)}% less mechanical risk and ${4 * o.rd.rel}% slower part wear.` : 'each level removes a fifth of the remaining mechanical risk and slows part wear.'} Crashes are not covered.</small></div>
    ${compHTML(k, c)}
    <div class="capanel" style="--a:#ffd200"><h4>Drivers</h4>${[0, 1].map(i => { const x = seats[i]; if (!x) return `<div class="row"><span style="color:#888">Seat ${i + 1}: empty</span><button class="btn small primary" data-hire="${i}">HIRE</button></div>`;
      if (x === 'ME') return `<div class="row"><span>${flag(k.me.nat)} <b>${esc(k.me.name)}</b> (you) ${ovrHTML(k.me.ovr)} <small style="color:#aaa">#${esc(String(k.me.num || ''))}</small></span><span><b style="color:#ffd200">YOU DRIVE</b> <button class="btn small xs" data-out="${i}" title="Step out of the car: hire a driver for this seat and run the team as the boss">STEP OUT</button></span></div>${numRow(k)}`;
